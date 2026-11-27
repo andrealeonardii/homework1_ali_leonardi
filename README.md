@@ -1,7 +1,13 @@
 # Homework 1 — Paper Trading (DSBD 2026/27)
 
-Repository di lavoro del gruppo per l'Homework 1 di Distributed Systems and Big Data. La [consegna originale](docs/hw-01-dsbd2026.pdf) è conservata in `docs/`.
+Repository del gruppo per l'Homework 1 di Distributed Systems and Big Data. La [consegna ufficiale](docs/hw-01-dsbd2026.pdf) è la fonte dei requisiti.
 
-Il progetto è nella fase di definizione: le [decisioni aperte](docs/decisioni.md) raccolgono le scelte da concordare prima dell'implementazione. Le regole per gli agenti di sviluppo sono in [AGENTS.md](AGENTS.md).
+Il progetto è nella fase di progettazione: **non sono ancora state approvate l'architettura o le tecnologie**. Il codice applicativo e Docker Compose saranno aggiunti dopo le relative decisioni del gruppo.
 
-Le istruzioni di avvio, configurazione e prova delle API saranno aggiunte qui quando il primo incremento eseguibile sarà pronto.
+## Documentazione di progetto
+
+- [Wiki del progetto](docs/wiki/README.md): pagine brevi per requisiti, metodo di lavoro e decisioni.
+- [Registro delle decisioni](docs/decisioni.md): stato e collegamenti alle scelte architetturali.
+- [Regole per agenti AI](AGENTS.md): istruzioni nel repository per gli agenti che lavorano al progetto.
+
+Le istruzioni di avvio, configurazione, API e prove con `curl` o script saranno aggiunte qui con il primo incremento eseguibile. La GUI non è richiesta dalla consegna; un eventuale frontend servirà solo alla consultazione e alle prove.

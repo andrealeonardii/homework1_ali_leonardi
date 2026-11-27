@@ -1,16 +1,16 @@
-# Decisioni del gruppo
+# Registro delle decisioni del gruppo
 
-Usare questa pagina per registrare una scelta, le alternative considerate e il motivo. I vincoli della consegna sono nel [PDF originale](hw-01-dsbd2026.pdf).
+Questa pagina è l'indice delle scelte progettuali. Ogni tema ha una pagina breve nella [wiki](wiki/README.md); la motivazione completa resta accanto alla decisione, così si può consultare un solo argomento per volta e riutilizzare il materiale nella relazione.
 
-| Tema | Decisione | Motivo e alternative |
+**Stato attuale:** nessuna scelta architetturale è stata approvata dal gruppo. Le proposte contenute nella consegna non sono decisioni già prese.
+
+| Tema | Pagina | Stato |
 | --- | --- | --- |
-| Servizi e responsabilità | Da definire | La suddivisione nel PDF è un suggerimento. |
-| Linguaggio e framework | Da definire | |
-| Database e proprietà dei dati | Da definire | |
-| Fonte dei prezzi e limiti di chiamata | Da definire | |
-| Raccolta OHLCV e recupero dopo un giorno saltato | Da definire | |
-| Identità degli ordini, retry e idempotenza | Da definire | |
-| Gestione delle richieste concorrenti | Da definire | |
-| Cancellazione di un utente con portafoglio | Da definire | |
-| Timeout e semantica dei fallimenti tra servizi | Da definire | |
-| Log, identificativi di richiesta e osservabilità minima | Da definire | |
+| Confini e responsabilità dei servizi | [Servizi](wiki/decisioni/servizi.md) | Da discutere |
+| Comunicazioni tra servizi e gestione dei fallimenti | [Comunicazioni](wiki/decisioni/comunicazioni.md) | Da discutere; gRPC `orders` → `portfolio` è un vincolo |
+| Linguaggio, framework, database e dati | [Tecnologie e dati](wiki/decisioni/tecnologie-dati.md) | Da discutere |
+| Fonte dei prezzi, raccolta e recupero | [Dati di mercato](wiki/decisioni/dati-mercato.md) | Da discutere |
+| Ordini, concorrenza e idempotenza | [Ordini](wiki/decisioni/ordini.md) | Da discutere; gli invarianti sono vincoli |
+| Cancellazione utenti e ciclo di vita dei dati | [Utenti](wiki/decisioni/utenti.md) | Da discutere |
+
+Per ogni scelta usare il [modello di decisione](wiki/decisioni/modello.md). Un agente AI presenta alternative con pro e contro e attende la scelta esplicita del gruppo prima di modificare architettura, infrastruttura o codice che dipende da quella scelta. Le [regole di collaborazione](wiki/lavoro-agenti.md) distinguono ciò che può fare autonomamente.
