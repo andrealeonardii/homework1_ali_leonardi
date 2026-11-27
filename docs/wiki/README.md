@@ -7,7 +7,6 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 - [Consegna: vincoli e suggerimenti](consegna.md) — sintesi verificata sul [PDF ufficiale](../hw-01-dsbd2026.pdf). In caso di dubbio prevale il PDF.
 - [Lavoro del gruppo e agenti AI](lavoro-agenti.md) — confine tra decisioni del gruppo e lavoro autonomo dell'AI. Le istruzioni operative per gli agenti che leggono il repository sono anche in [AGENTS.md](../../AGENTS.md).
 - [Strumenti visti a lezione](riferimenti/strumenti-lezione.md) — elenco fornito dal gruppo come riferimento, non come scelta tecnologica approvata.
-- [Trascrizione della presentazione dell'homework](riferimenti/trascrizione-presentazione.md) — sintesi delle indicazioni orali utili per infrastruttura e relazione, con differenze rispetto al PDF esplicitate.
 
 ## Decisioni
 
@@ -16,3 +15,5 @@ Il [registro](../decisioni.md) indica lo stato di ogni tema. Le pagine tematiche
 ## Aggiornamento
 
 Quando il gruppo approva una scelta, aggiornare la sua pagina e il registro nello stesso cambiamento. Collegare poi la parte pertinente della relazione alla pagina di decisione. Aggiungere eventuali indicazioni future dei docenti solo con la fonte e la data, distinguendole dai requisiti del PDF e dalle preferenze del gruppo.
+
+Le pagine tematiche includono anche spunti ricavati dagli appunti delle spiegazioni orali forniti dal gruppo il 27 novembre 2026; la data della lezione non è indicata. Sono materiale per discutere le alternative, non nuove decisioni o sostituzioni del PDF.

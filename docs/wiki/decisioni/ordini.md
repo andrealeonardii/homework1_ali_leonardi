@@ -4,7 +4,7 @@
 
 **Vincolo:** rifiutare ordini senza cash, quantità o prezzo; conservare esito, prezzo e data; applicare ogni ordine al massimo una volta; mantenere cash e quantità non negativi; conservare il cash come capitale iniziale meno acquisti eseguiti più vendite eseguite. Gli invarianti devono valere in assenza di guasti anche con richieste concorrenti e ripetute.
 
-**Indicazione orale da valutare:** la [trascrizione](../riferimenti/trascrizione-presentazione.md) usa `orders` replicato con SQLite locale o memoria come esempio di stato che può divergere tra istanze. Il gruppo deve motivare dove risiedono stato e coordinamento, senza trattare l'esempio come un divieto automatico di tecnologia.
+**Spunto dalle spiegazioni orali:** se due istanze di `orders` usano ciascuna uno stato locale, per esempio un database SQLite distinto o la memoria del processo, i dati possono divergere. Il gruppo deve motivare dove risiedono stato e coordinamento; l'esempio non vieta SQLite in generale.
 
 **Questioni del gruppo:** identità dell'ordine e richieste duplicate; dove avviene il controllo e l'aggiornamento atomico; conflitti tra richieste concorrenti; stato dell'ordine durante un fallimento remoto; prove da includere nella relazione.
 

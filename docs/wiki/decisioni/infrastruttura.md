@@ -4,8 +4,8 @@
 
 **Vincolo del PDF:** l'applicazione a microservizi deve essere containerizzata con Docker e fornire un file Docker Compose; usare immagini, volumi e, dove previsti, reti. Deployment, scalabilità e igiene dei microservizi sono aspetti da discutere nella relazione.
 
-**Indicazione orale da valutare:** nella [presentazione trascritta](../riferimenti/trascrizione-presentazione.md) il docente mostra un container per servizio e dice che basta una istanza per servizio in esecuzione, pur chiedendo codice capace di essere replicato senza conflitti. Sono elementi per il confronto, non un'approvazione della topologia del gruppo.
+**Spunti dalle spiegazioni orali:** è stato mostrato un container per servizio; una sola istanza in esecuzione per servizio basta per la consegna. Il codice dovrebbe comunque poter essere replicato senza conflitti o dati divergenti. Un servizio con stato richiede una spiegazione di come scala. Sono elementi per il confronto, non un'approvazione della topologia del gruppo.
 
-**Questioni del gruppo:** confine tra immagini e container; numero di istanze iniziali; volumi e dati persistenti; reti e porte esposte; configurazione tramite variabili d'ambiente; log e identificativi di richiesta; dove risiede lo stato se un servizio viene replicato; come verificare che due istanze non divergano.
+**Questioni del gruppo:** confine tra immagini e container; numero di istanze iniziali; volumi e dati persistenti dopo riavvio; reti e porte esposte; configurazione tramite variabili d'ambiente; log e identificativi di richiesta; dove risiede lo stato se un servizio viene replicato; come verificare che due istanze non divergano. Motivare anche perché i servizi possono o non possono essere scalati indipendentemente.
 
 **Prossimo passo:** presentare alternative con pro e contro, decidere esplicitamente la topologia e registrarla con il [modello](modello.md) prima di creare il Compose.

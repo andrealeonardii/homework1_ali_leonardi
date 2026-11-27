@@ -16,4 +16,4 @@ La GUI è facoltativa. L'AI può scegliere dettagli di interfaccia per rendere i
 
 ## Materiale successivo dei docenti
 
-Quando arriverà la trascrizione, annotare per ogni indicazione **fonte, data e formulazione**, distinguendo una precisazione del docente da un'interpretazione o da una scelta del gruppo. Se sembra cambiare il PDF, segnalare la divergenza prima di alterare requisiti o codice.
+Per nuove indicazioni orali o altri materiali didattici, annotare **fonte e data disponibili** e distinguere una precisazione del docente da un'interpretazione o da una scelta del gruppo. Se sembrano cambiare il PDF, segnalare la divergenza prima di alterare requisiti o codice.
