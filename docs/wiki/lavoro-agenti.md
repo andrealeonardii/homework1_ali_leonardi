@@ -10,7 +10,7 @@ Quando una scelta è necessaria, l'AI presenta opzioni realistiche con **pro, co
 
 ## Codice e ambito
 
-Il backend deve essere il più semplice e leggibile possibile, compatibilmente con i vincoli della consegna e con la dimostrazione dei concetti di sistemi distribuiti. Non introdurre autenticazione, ruoli, autorizzazioni, cifratura o altre funzionalità di sicurezza non richieste solo per completezza. Gestire comunque con cura credenziali della fonte esterna e integrità dei dati necessari agli invarianti.
+Il backend deve restare leggibile e comprensibile, compatibilmente con i vincoli della consegna e con la dimostrazione dei concetti di sistemi distribuiti. Framework, librerie e pattern sono ammessi e possono migliorare l'architettura; quando ne condizionano la struttura, il gruppo li valuta e approva dopo un confronto di pro e contro. Nessuna tecnologia specifica è già approvata. Non introdurre autenticazione, ruoli, autorizzazioni, cifratura o altre funzionalità di sicurezza non richieste solo per completezza. Gestire comunque con cura credenziali della fonte esterna e integrità dei dati necessari agli invarianti.
 
 La GUI è facoltativa. L'AI può scegliere dettagli di interfaccia per rendere il progetto più facile da provare, ma non può usare il frontend per fissare implicitamente contratti o topologia dei servizi. L'AI può svolgere autonomamente letture, verifiche, documentazione, proposte e dettagli locali già coperti dalle decisioni approvate.
 

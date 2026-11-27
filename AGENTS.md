@@ -26,7 +26,7 @@
 ## Semplicità del codice
 
 - Il focus della materia è l'architettura dei sistemi distribuiti. Preferire il modello di dominio e il backend più semplici che soddisfino la consegna, leggibili da tutti i membri del gruppo.
-- Evitare astrazioni, framework, pattern e logica di business non giustificati dai requisiti. Non aggiungere funzionalità di sicurezza non richieste (per esempio login, autorizzazioni o ruoli) come obiettivo autonomo; non compromettere però correttezza degli invarianti o gestione delle credenziali della fonte esterna.
+- Framework, librerie e pattern sono ammessi e possono dare valore all'architettura. Non esiste un elenco di tecnologie vietate o approvate in anticipo: quando una scelta incide sull'architettura, proporla al gruppo con pro e contro e registrare la decisione. Mantenere il codice comprensibile. Non aggiungere funzionalità di sicurezza non richieste (per esempio login, autorizzazioni o ruoli) come obiettivo autonomo; non compromettere però correttezza degli invarianti o gestione delle credenziali della fonte esterna.
 - Il codice deve rendere riconoscibili chiamate remote, gestione dei fallimenti, idempotenza, concorrenza e motivazioni delle scelte. Una semplificazione non può violare i vincoli del PDF.
 
 ## Metodo di lavoro
