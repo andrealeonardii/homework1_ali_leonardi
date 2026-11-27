@@ -7,6 +7,7 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 - [Consegna: vincoli e suggerimenti](consegna.md) — sintesi verificata sul [PDF ufficiale](../hw-01-dsbd2026.pdf). In caso di dubbio prevale il PDF.
 - [Lavoro del gruppo e agenti AI](lavoro-agenti.md) — confine tra decisioni del gruppo e lavoro autonomo dell'AI. Le istruzioni operative per gli agenti che leggono il repository sono anche in [AGENTS.md](../../AGENTS.md).
 - [Strumenti visti a lezione](riferimenti/strumenti-lezione.md) — elenco fornito dal gruppo come riferimento, non come scelta tecnologica approvata.
+- [Trascrizione della presentazione dell'homework](riferimenti/trascrizione-presentazione.md) — sintesi delle indicazioni orali utili per infrastruttura e relazione, con differenze rispetto al PDF esplicitate.
 
 ## Decisioni
 

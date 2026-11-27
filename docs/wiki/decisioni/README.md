@@ -5,6 +5,7 @@ Consultare il [registro generale](../../decisioni.md) per lo stato. Aprire solo 
 - [Servizi e responsabilità](servizi.md)
 - [Comunicazioni e fallimenti](comunicazioni.md)
 - [Tecnologie, persistenza e dati](tecnologie-dati.md)
+- [Infrastruttura e scalabilità](infrastruttura.md)
 - [Dati di mercato e fonte esterna](dati-mercato.md)
 - [Ordini, concorrenza e idempotenza](ordini.md)
 - [Utenti e cancellazione](utenti.md)
