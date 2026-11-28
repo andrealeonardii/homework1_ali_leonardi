@@ -21,6 +21,10 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 
 Il [registro](../decisioni.md) indica lo stato di ogni tema. Le pagine tematiche sono in [`decisioni/`](decisioni/README.md) e seguono un [modello comune](decisioni/modello.md). **Una pagina “Da discutere” non autorizza l'implementazione di quella scelta.**
 
+## Verifica e consegna
+
+- [Correzioni e verifiche prima della consegna](verifica-consegna.md) — risultati delle prove, correzioni aperte e verifiche sul commit finale.
+
 ## Aggiornamento
 
 Quando il gruppo approva una scelta, aggiornare la sua pagina e il registro nello stesso cambiamento. Collegare poi la parte pertinente della relazione alla pagina di decisione. Aggiungere eventuali indicazioni future dei docenti solo con la fonte e la data, distinguendole dai requisiti del PDF e dalle preferenze del gruppo.
