@@ -48,8 +48,7 @@ Questa scelta rende esplicito quale stato usa ogni ordine per decidere. Il contr
 
 ### Conseguenze e verifica
 
-- Inviare due acquisti concorrenti da 6.000 USD su un saldo iniziale di 10.000 USD. Verificare un solo acquisto eseguito, un ordine rifiutato per fondi insufficienti e un saldo finale di 4.000 USD.
-- Inviare due vendite concorrenti di una stessa quantità quando la posizione basta per una sola. Verificare una sola vendita eseguita e quantità finale pari a zero.
+- Usare i casi di acquisto e vendita concorrenti descritti nelle [verifiche degli invarianti](#invarianti-e-verifiche).
 - Simulare un'interruzione prima del completamento della transazione e verificare che saldo, posizioni ed esito conservino uno stato coerente.
 
 ## Duplicati nella chiamata a portfolio
@@ -60,6 +59,18 @@ Il meccanismo di serializzazione approvato è un blocco sulla riga del portafogl
 
 ## Duplicati inviati dal client
 
-Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con lo stesso ID. La consultazione per ID è di sola lettura. La regola sulla quotazione nei retry è [in sospeso in attesa del parere del docente](comunicazioni.md#punto-in-sospeso-per-il-docente).
+Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con lo stesso ID, prezzo e data già registrati. La consultazione per ID è di sola lettura. [Decisione sulla quotazione nei retry](comunicazioni.md#contratto-grpc-confermato)
 
 Provare un reinvio con gli stessi dati e un riuso dell'ID con dati diversi. Verificare il conflitto nel secondo caso e un solo effetto sul portafoglio nel primo.
+
+## Invarianti e verifiche
+
+Gli invarianti si verificano sullo stato confermato in `portfolio`. Il [PDF ufficiale](../../hw-01-dsbd2026.pdf) li richiede in assenza di guasti anche con richieste concorrenti e ripetute.
+
+| Invariante | Regola progettuale | Prova prevista |
+| --- | --- | --- |
+| **Saldo e quantità non negativi** | Sotto il blocco sulla riga del portafoglio, un acquisto richiede un saldo almeno pari a `quantità × prezzo`. Una vendita richiede almeno la quantità richiesta di quel simbolo. | Due acquisti concorrenti da 6.000 USD su 10.000 USD producono un'esecuzione, un rifiuto e un saldo di 4.000 USD. Due vendite concorrenti da un'azione su una posizione di un'azione producono un'esecuzione, un rifiuto e una posizione finale pari a zero. |
+| **Una sola applicazione per ordine** | `portfolio` conserva un esito per UUID. Registra l'esito e l'eventuale aggiornamento di saldo e posizioni nella stessa transazione. Un duplicato con gli stessi dati riceve l'esito registrato. | Inviare lo stesso ordine più volte, anche in parallelo. Simulare anche una risposta gRPC persa dopo il salvataggio. Verificare un solo aggiornamento e lo stesso esito. |
+| **Conservazione del cash** | Il saldo iniziale di 10.000 USD viene assegnato una sola volta all'apertura. Un acquisto eseguito sottrae `quantità × prezzo`, una vendita eseguita lo aggiunge. I rifiuti e i reinvii di ordini già eseguiti hanno effetto monetario zero. | Comprare 2 azioni a 100 USD, venderne 1 a 120 USD e reinviare l'acquisto. Verificare `10.000 − 200 + 120 = 9.920 USD`, un'azione residua e lo stesso saldo se si ripete l'apertura del portafoglio. |
+
+`orders` registra `NO_PRICE` prima di inviare l'ordine a `portfolio` quando manca una quotazione salvata. `portfolio` usa `INSUFFICIENT_CASH` o `INSUFFICIENT_QUANTITY` quando il controllo sotto blocco fallisce. Per ciascuno di questi rifiuti, verificare saldo e posizioni prima e dopo la richiesta.

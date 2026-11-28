@@ -12,7 +12,7 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 ## Progettazione
 
 - [Comunicazioni e idempotenza](progettazione/comunicazioni-idempotenza.md) — scheda per esaminare chiamate, duplicati, fallimenti e concorrenza prima di implementare i servizi.
-- [Contratti del flusso ordini](progettazione/contratti-ordini.md) — API HTTP approvate, firma di `ApplyOrder` e prezzo nei retry in sospeso.
+- [Contratti del flusso ordini](progettazione/contratti-ordini.md) — API HTTP e gRPC approvate, compreso il riuso della quotazione nei retry.
 - [Contratti di watchlist e dati di mercato](progettazione/contratti-watchlist-prezzi.md) — API approvate per titoli seguiti, consultazione e raccolta OHLCV.
 - [Contratto di cancellazione a cascata](progettazione/contratti-cancellazione.md) — API approvate per coordinare i servizi e riprendere l'operazione dopo un guasto.
 

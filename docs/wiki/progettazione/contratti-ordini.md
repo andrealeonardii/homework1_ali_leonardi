@@ -1,6 +1,6 @@
 # Contratti del flusso ordini
 
-**Contratti HTTP approvati il 28 novembre 2026.** La firma di `ApplyOrder` e la regola sul prezzo nei retry sono in sospeso in attesa del parere del docente. I contratti seguono il [flusso sincrono e i timeout approvati](../decisioni/comunicazioni.md) e le [regole di idempotenza e concorrenza](../decisioni/ordini.md).
+**Contratti HTTP e gRPC approvati il 28 novembre 2026.** I contratti seguono il [flusso sincrono e i timeout approvati](../decisioni/comunicazioni.md) e le [regole di idempotenza e concorrenza](../decisioni/ordini.md).
 
 ## Chiamate HTTP/JSON
 
@@ -10,7 +10,7 @@
 | `users` | `GET /users/{user_id}` | Restituisce l'utente se esiste. `orders` e `portfolio` lo usano per verificare chi invia un nuovo ordine o apre un portafoglio. |
 | `portfolio` | `PUT /portfolios/{user_id}` | Apre il portafoglio con 10.000 USD, oppure restituisce quello esistente in caso di richiesta ripetuta. |
 | `portfolio` | `GET /portfolios/{user_id}` | Restituisce saldo in USD e quantità possedute per simbolo. |
-| `market-data` | `GET /quotes/{symbol}/latest` | Restituisce `symbol`, `close`, `price_date` e lo stato dell'ultima raccolta. `404` indica che manca una chiusura salvata. |
+| `market-data` | `GET /quotes/{symbol}/latest` | Restituisce `symbol`, `close`, `price_date`, `collection_status` e `stale`. `404` indica che manca una chiusura salvata. |
 | `orders` | `POST /orders` | Inserisce o ritenta un ordine con l'UUID generato dal client. |
 | `orders` | `GET /orders/{order_id}` | Restituisce lo stato registrato per l'UUID. `404` se l'ordine è assente. |
 | `orders` | `GET /users/{user_id}/orders` | Elenca gli ordini registrati per l'utente. |
@@ -46,25 +46,33 @@ La risposta dell'ordine include i campi della richiesta, `status` e, quando disp
 
 I motivi di rifiuto previsti sono `NO_PRICE`, `INSUFFICIENT_CASH`, `INSUFFICIENT_QUANTITY` e `PORTFOLIO_NOT_FOUND`. Il codice `201` indica che quel `POST` ha creato l'ordine, anche se per ottenere l'esito è servito il retry gRPC automatico. Se il primo invio HTTP si perde prima della registrazione, il reinvio che crea l'ordine può ricevere `201`. Il gruppo ha scelto di rendere visibile la creazione dopo aver valutato un `200` per tutti gli esiti definitivi. [Semantica HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15)
 
-`GET /orders/{order_id}` restituisce `200` con lo stato corrente anche per un esito incerto. Il recupero si avvia con un nuovo `POST` identico.
+`GET /orders/{order_id}` restituisce `200` con lo stato corrente anche per un esito incerto. Il client può chiedere un nuovo tentativo con un `POST` identico.
 
 ## Chiamata gRPC da orders a portfolio
 
-**In sospeso.** Il gruppo vuole chiedere al docente se usare il metodo `PortfolioService.ApplyOrder` con i dati qui proposti, inclusi il prezzo e la data della seduta, e se un retry debba riusare quella quotazione anche quando ne arriva una nuova. L'ipotesi discussa era salvare prezzo e data prima della prima chiamata gRPC e riusarli nei tentativi successivi.
+Il metodo `PortfolioService.ApplyOrder` riceve l'ID, i dati dell'ordine, il prezzo e la data della seduta. `orders` salva prezzo e data prima della prima chiamata gRPC. I tentativi successivi riusano la quotazione registrata anche quando `market-data` riceve una nuova chiusura.
 
-| Messaggio | Campi proposti |
+| Messaggio | Campi |
 | --- | --- |
 | `ApplyOrderRequest` | `order_id` e `user_id` (UUID come `string`), `symbol` (`string`), `side` (enum con `BUY` e `SELL`), `quantity` (`int64` positivo), `price` (`string` decimale in USD), `price_date` (`string` con data di seduta). |
 | `ApplyOrderResponse` | `order_id`, `status` (enum con `EXECUTED` e `REJECTED`) e `reason` (enum con `INSUFFICIENT_CASH`, `INSUFFICIENT_QUANTITY` e `PORTFOLIO_NOT_FOUND` per i rifiuti). |
 
-La proposta restituisce un esito applicativo, incluso un rifiuto per saldo insufficiente, con stato gRPC `OK`. Una richiesta fuori contratto usa `INVALID_ARGUMENT`. Un UUID già associato a dati di applicazione diversi usa `ALREADY_EXISTS`. [Codici gRPC](https://grpc.io/docs/guides/status-codes/) · [Deadline gRPC](https://grpc.io/docs/guides/deadlines/)
+Un esito applicativo, incluso un rifiuto per saldo insufficiente, arriva con stato gRPC `OK`. Una richiesta fuori contratto usa `INVALID_ARGUMENT`. Un UUID già associato a dati di applicazione diversi usa `ALREADY_EXISTS`. [Codici gRPC](https://grpc.io/docs/guides/status-codes/) · [Deadline gRPC](https://grpc.io/docs/guides/deadlines/)
 
 ## Regole per i tentativi
 
-1. `orders` registra una sola richiesta per UUID. Il rifiuto `NO_PRICE` si può registrare su un nuovo ordine privo di prezzo, prima di avviarne l'applicazione a `portfolio`.
+Per un nuovo ordine, `orders` chiede a `market-data` la chiusura con il [tentativo di recupero della seduta attesa](contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine). Se il provider è irraggiungibile e `market-data` trova un prezzo precedente, l'ordine usa quel prezzo con la sua data. Se invece `orders` non riesce a raggiungere `market-data`, risponde `503` come per le altre dipendenze irraggiungibili prima di `ApplyOrder`.
+
+1. `orders` registra una sola richiesta per UUID e associa prezzo e data con un aggiornamento atomico prima dell'invio a `portfolio`. Due tentativi concorrenti usano la stessa quotazione già registrata. Il rifiuto `NO_PRICE` si può registrare solo su un ordine aperto e privo di una quotazione già associata, prima dell'invio a `portfolio`.
 2. Dopo il primo `DEADLINE_EXCEEDED`, `orders` effettua al massimo un retry automatico entro il budget residuo della richiesta. I valori iniziali approvati sono un secondo per chiamata e cinque secondi complessivi. In caso di esito ancora incerto, lo stato è consultabile tramite la rotta `GET`.
 3. `portfolio` registra un solo esito per UUID e restituisce l'esito già registrato quando i dati coincidono. Per una nuova applicazione, il blocco sulla riga del portafoglio comprende i controlli di saldo e posizioni, l'eventuale aggiornamento e la registrazione dell'esito nella stessa transazione.
 4. `orders` conserva l'esito definitivo anche se arriva un timeout da un altro tentativo dello stesso ordine.
+
+### Recupero al riavvio
+
+All'avvio `orders` riprende automaticamente gli ordini già persistiti in stato `IN_PROGRESS`. Con una quotazione registrata, usa lo stesso UUID, gli stessi dati e lo stesso prezzo con la relativa data per inviare di nuovo `ApplyOrder`. Se il processo si era interrotto prima di associare un prezzo, riprende il flusso dalla lettura della quotazione e la salva prima dell'invio.
+
+Il recupero registra l'esito se riceve una risposta definitiva. Se la chiamata scade e l'esito rimane sconosciuto, registra `UNCERTAIN`. La consultazione mostra lo stato persistito. [Decisione sul recupero](../decisioni/comunicazioni.md#recupero-al-riavvio-di-orders)
 
 ## Scenari verificabili
 
@@ -74,8 +82,12 @@ La proposta restituisce un esito applicativo, incluso un rifiuto per saldo insuf
 | Stesso ordine inviato due volte, anche contemporaneamente | Un solo addebito. Se un tentativo riceve `202`, la consultazione successiva mostra l'esito definitivo una volta registrato. |
 | Stesso UUID con quantità diversa | `409 ORDER_ID_CONFLICT` e un solo ordine registrato. |
 | Risposta gRPC persa dopo l'aggiornamento del portafoglio | Il retry recupera l'esito registrato con un solo addebito. Se il `POST` che ha creato l'ordine ottiene l'esito, risponde `201`. Un successivo `POST` che ottiene l'esito risponde `200`. |
+| Prima richiesta gRPC persa dopo aver registrato il prezzo di 100 USD. Prima del retry arriva una chiusura di 110 USD. | Il retry usa i 100 USD e la data associati all'ordine. Un acquisto di 2 azioni parte da 10.000 USD e lascia 9.800 USD. |
+| Riavvio di `orders` con ordine `IN_PROGRESS` dopo che `portfolio` ha applicato l'ordine | Il recupero all'avvio usa l'UUID e la quotazione registrati. `portfolio` restituisce l'esito salvato e il saldo mostra un solo addebito. |
+| Riavvio di `orders` con ordine `IN_PROGRESS` prima di aver salvato la quotazione | Il recupero riparte dalla lettura del prezzo. La chiamata gRPC parte dopo il salvataggio di prezzo e data. |
 | Entrambi i tentativi scadono | `202 UNCERTAIN`. Il `GET` legge lo stato e il reinvio dello stesso `POST` può recuperare l'esito. |
 | Due ordini distinti da 6.000 USD su un saldo di 10.000 USD | Un ordine eseguito, uno rifiutato e saldo finale di 4.000 USD. |
+| Manca l'ultima chiusura attesa e fallisce il recupero al momento dell'ordine | L'ordine usa il prezzo precedente con la data effettiva della seduta. Un eventuale retry conserva la stessa quotazione. |
 | Nessun prezzo salvato per un nuovo ordine o `market-data` irraggiungibile | Il prezzo assente produce `201 REJECTED` con `NO_PRICE` alla creazione dell'ordine. Il guasto prima della chiamata a `portfolio` produce `503`. |
 
-I contratti collegati riguardano [watchlist e dati di mercato](contratti-watchlist-prezzi.md) e [cancellazione a cascata](contratti-cancellazione.md).
+Gli [invarianti del portafoglio e le relative verifiche](../decisioni/ordini.md#invarianti-e-verifiche) completano gli scenari. I contratti collegati riguardano [watchlist e dati di mercato](contratti-watchlist-prezzi.md) e [cancellazione a cascata](contratti-cancellazione.md).

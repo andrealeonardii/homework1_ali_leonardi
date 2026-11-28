@@ -1,6 +1,6 @@
 # Comunicazioni e fallimenti
 
-**Elaborazione sincrona, contratti HTTP e limite del retry gRPC approvati il 28 novembre 2026**
+**Elaborazione sincrona, contratti HTTP e gRPC e limite del retry approvati il 28 novembre 2026**
 
 **Vincolo:** il PDF lascia a scelta del gruppo le altre chiamate. La comunicazione diretta e sincrona è ammessa, non prescritta. La relazione deve discutere chiamate remote, idempotenza e, se applicabili, timeout, retry e semantica dei fallimenti.
 
@@ -67,6 +67,12 @@ Il gruppo ha approvato i contratti HTTP del primo incremento in conversazione il
 
 Provare la consultazione di un ordine incerto e poi il reinvio. La consultazione deve restituire lo stato corrente. Il reinvio deve usare lo stesso ID e rispettare il budget della richiesta. [Identità e duplicati](ordini.md)
 
-### Punto in sospeso per il docente
+### Contratto gRPC confermato
 
-Il gruppo ha sospeso la definizione della firma di `PortfolioService.ApplyOrder`, compresi i campi del prezzo e della data di seduta, e la regola sulla quotazione da usare nel retry quando nel frattempo il prezzo cambia. [Proposta di contratto gRPC](../progettazione/contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio)
+Il gruppo aveva sospeso la scelta della firma e della quotazione nei retry. Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `PortfolioService.ApplyOrder` riceve l'ID, i dati dell'ordine, il prezzo e la data della seduta. `orders` salva la quotazione prima della prima chiamata e la riusa nei tentativi successivi. L'alternativa valutata era usare la nuova chiusura nel retry. La scelta mantiene identico il controvalore dello stesso ordine anche se il prezzo cambia durante il recupero. [Contratto gRPC](../progettazione/contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio)
+
+### Recupero al riavvio di orders
+
+Il 28 novembre 2026 un membro del gruppo ha approvato in conversazione il recupero automatico degli ordini rimasti in stato `IN_PROGRESS` al riavvio di `orders`. Il servizio riprende l'ordine dallo stato persistito. Se prezzo e data sono già registrati, rinvia la richiesta a `portfolio` con lo stesso UUID e la stessa quotazione. Se serve ancora un prezzo, riprende dalla lettura della quotazione.
+
+Era stata considerata la ripresa al reinvio del `POST` da parte del client. Il recupero all'avvio permette di far avanzare gli ordini interrotti anche se il client si è disconnesso. `portfolio` esegue al massimo una volta lo stesso ordine e restituisce l'esito già registrato quando disponibile. La verifica deve coprire un riavvio di `orders` dopo che `portfolio` ha applicato l'ordine e prima che `orders` abbia salvato l'esito. [Contratto di recupero](../progettazione/contratti-ordini.md#recupero-al-riavvio)
