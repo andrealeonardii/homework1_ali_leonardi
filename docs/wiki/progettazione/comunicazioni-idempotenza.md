@@ -21,19 +21,19 @@ Nel flusso di esempio del PDF vanno esaminate almeno la richiesta del client, la
 
 | Interazione nel flusso **di esempio** | Effetto da verificare | Decisione del gruppo |
 | --- | --- | --- |
-| Client → gestione ordini | Creazione e consultazione dell'esito | Da discutere |
-| Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Da discutere |
-| `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Da discutere la semantica, non il protocollo |
-| Raccolta prezzi → fonte esterna | Lettura e memorizzazione OHLCV | Da discutere |
+| Client → gestione ordini | Creazione e consultazione dell'esito | HTTP/JSON, elaborazione sincrona e UUID generato dal client. Il riuso dell'ID con dati diversi produce un conflitto. La consultazione è di sola lettura. |
+| Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Lettura HTTP/JSON dell'ultima chiusura salvata e della data della seduta. L'assenza di un prezzo salvato comporta il rifiuto dell'ordine. |
+| `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Al massimo un retry automatico dopo un timeout, se rimane tempo nella richiesta, con lo stesso ID, prezzo e data. Il blocco sulla riga del portafoglio serializza gli aggiornamenti. [Timeout iniziali](../decisioni/comunicazioni.md) |
+| Raccolta prezzi → fonte esterna | Lettura e memorizzazione OHLCV | Twelve Data con intervallo giornaliero. La raccolta riusa i dati salvati e recupera le sedute mancanti. [Decisione sui dati di mercato](../decisioni/dati-mercato.md) |
 
 ## Dove serve ragionare sull'idempotenza
 
 Una lettura senza effetti è normalmente ripetibile; una scrittura può non esserlo. **Ripetere la stessa richiesta di acquisto non deve acquistare due volte.** Distinguere:
 
 - **Identificativo della richiesta remota:** aiuta a correlare messaggi, log e risposte di una chiamata; da solo non definisce necessariamente l'identità dell'ordine lungo tutto il percorso.
-- **Identità dell'operazione/ordine:** deve restare riconoscibile attraverso tentativi ripetuti della stessa operazione. Il gruppo decide chi la assegna, il suo ambito e quanto a lungo conservarla.
+- L'**identità dell'ordine** è un UUID generato dal client e riutilizzato fino a `portfolio`. Il riuso per un ordine con dati diversi produce un conflitto. [Decisione sull'identità](../decisioni/ordini.md)
 - **Esito conservato:** definire se una richiesta duplicata restituisce l'esito già deciso, segnala che è ancora in corso o viene rifiutata; chiarire anche il caso della stessa identità con contenuto diverso.
-- **Effetto e registrazione:** discutere come evitare che il controllo dei duplicati e la modifica del portafoglio si separino in presenza di concorrenza o crash.
+- `portfolio` salva **esito e aggiornamento del portafoglio nella stessa transazione** e restituisce l'esito registrato se la stessa chiamata viene ripetuta. [Decisioni sugli ordini](../decisioni/ordini.md)
 
 Un **timeout non dimostra che l'operazione non sia stata eseguita**: può essersi persa soltanto la risposta. Un retry senza riconoscimento dei duplicati può ripetere l'effetto. La semantica in caso di guasto va descritta con onestà; il PDF garantisce esplicitamente gli invarianti in assenza di guasti, anche con richieste concorrenti e ripetute.
 

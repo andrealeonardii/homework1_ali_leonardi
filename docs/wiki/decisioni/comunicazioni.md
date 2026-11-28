@@ -1,6 +1,6 @@
 # Comunicazioni e fallimenti
 
-**Stato:** Da discutere. Il solo protocollo già fissato è gRPC da `orders` a `portfolio` per applicare l'ordine.
+**Elaborazione sincrona, contratti degli ordini e retry gRPC approvati il 28 novembre 2026**
 
 **Vincolo:** il PDF lascia a scelta del gruppo le altre chiamate. La comunicazione diretta e sincrona è ammessa, non prescritta. La relazione deve discutere chiamate remote, idempotenza e, se applicabili, timeout, retry e semantica dei fallimenti.
 
@@ -10,6 +10,57 @@
 
 **Metodo prima del codice:** compilare con il gruppo la [scheda sulle comunicazioni e sull'idempotenza](../progettazione/comunicazioni-idempotenza.md) per ciascuna interazione, poi registrare qui le scelte approvate e le loro motivazioni.
 
-**Questioni del gruppo:** protocolli e direzione di ogni chiamata; come distinguere esito certo, rifiuto e esito incerto; quando ritentare; identificativi di richiesta, log e osservabilità; come informare il client di un prezzo non aggiornato.
+## Inserimento di un ordine
 
-**Prossimo passo:** confrontare opzioni e pro/contro con il gruppo e registrare la motivazione tramite il [modello](modello.md) prima di stabilire contratti e chiamate.
+La decisione riguarda quando `orders` elabora l'ordine e quando il client può ricevere l'esito. L'uso di gRPC per applicare l'ordine a `portfolio` è un vincolo del PDF in entrambe le alternative. [PDF ufficiale](../../hw-01-dsbd2026.pdf)
+
+| Alternativa | Vantaggio | Costo |
+| --- | --- | --- |
+| **1. Elaborazione sincrona** | Il client può ricevere l'esito nella stessa richiesta. Il percorso dal prezzo all'esecuzione è diretto. | L'attesa del client dipende dalle chiamate remote. Se la risposta di `portfolio` si perde, `orders` deve gestire un esito incerto. |
+| **2. Elaborazione asincrona** | Il client riceve presto l'identificativo e consulta l'esito in seguito. | Occorre gestire gli ordini in attesa, il processo che li elabora e la ripresa dopo un riavvio. |
+
+### Scelta del gruppo
+
+Un membro del gruppo ha confermato in conversazione l'**opzione 1** il 28 novembre 2026. Durante la richiesta del client, `orders` attende la risposta di `market-data` con il prezzo e la data, poi attende l'esito della chiamata gRPC a `portfolio`. Quando dispone di un esito certo, lo registra e lo restituisce nella stessa richiesta.
+
+La scelta mantiene il flusso diretto e permette di discutere gli effetti di timeout e risposte perse lungo la sequenza di chiamate. L'alternativa asincrona avrebbe richiesto di gestire l'elaborazione differita degli ordini.
+
+### Conseguenze e verifica
+
+Verificare che, quando `portfolio` risponde con un esito certo, `orders` lo registri e lo restituisca al client nella stessa richiesta. La segnalazione di un prezzo datato segue la decisione sulla [raccolta dati di mercato](dati-mercato.md). [Scheda di progettazione](../progettazione/comunicazioni-idempotenza.md)
+
+## Recupero dopo un timeout gRPC
+
+Un timeout può verificarsi sia quando si perde la richiesta sia quando `portfolio` l'ha già elaborata e si perde la risposta. `orders` deve poter recuperare l'esito usando lo stesso ID dell'ordine.
+
+| Alternativa | Vantaggio | Costo |
+| --- | --- | --- |
+| **A. Ripetere la chiamata di applicazione** | La stessa chiamata recupera un esito già registrato oppure porta avanti un ordine che `portfolio` non ha ancora elaborato. | Il tentativo deve usare gli stessi dati. `portfolio` deve riconoscere il duplicato prima di aggiornare il saldo o le posizioni. |
+| **B. Consultare l'esito con una chiamata di sola lettura** | `orders` può controllare lo stato con il solo ID e decidere in seguito se tentare l'esecuzione. | Se l'esito è assente, serve una regola separata per stabilire se e quando ripetere l'applicazione. |
+
+### Scelta del gruppo
+
+Un membro del gruppo ha confermato in conversazione l'**opzione A** il 28 novembre 2026. Dopo un timeout, `orders` può ripetere la chiamata gRPC di applicazione con lo stesso ID e gli stessi parametri, inclusi **prezzo e data del primo tentativo**. `portfolio` restituisce l'esito già registrato per lo stesso ordine oppure, se lo sta elaborando per la prima volta, verifica le disponibilità e applica l'ordine quando è eseguibile. [Decisioni sugli ordini](ordini.md)
+
+La ripetizione della stessa chiamata recupera sia dalla perdita della richiesta sia dalla perdita della risposta. Una consultazione di sola lettura avrebbe richiesto una procedura distinta per gestire una richiesta persa.
+
+### Limite dei tentativi
+
+Un membro del gruppo ha confermato in conversazione il 28 novembre 2026 **al massimo un retry automatico** dopo il timeout della prima chiamata gRPC, se rimane tempo nella richiesta del client. Entrambi i tentativi usano lo stesso ID e gli stessi dati. Se l'esito resta incerto, il client può consultarlo con l'ID dell'ordine.
+
+Più retry nella stessa richiesta potrebbero assorbire più guasti transitori, ma aumenterebbero l'attesa del client e il carico su `portfolio`. Il limite approvato rende prevedibile il numero di tentativi.
+
+### Conseguenze e verifica
+
+- Simulare una richiesta gRPC persa e verificare che il retry possa completare l'ordine con il prezzo originario.
+- Simulare una risposta gRPC persa dopo che `portfolio` ha registrato l'esito e verificare che il retry restituisca quell'esito con un solo aggiornamento del portafoglio.
+- Simulare il timeout di entrambi i tentativi e verificare che la richiesta produca al massimo due chiamate gRPC e che la consultazione mostri un **esito incerto** fino al recupero dell'esito effettivo.
+- Consumare il tempo disponibile nella prima chiamata e verificare che `orders` termini la richiesta con esito incerto.
+
+## Contratti degli ordini
+
+Un membro del gruppo ha confermato in conversazione il 28 novembre 2026 **HTTP/JSON per le API e per le altre chiamate tra servizi**. La chiamata che applica l'ordine da `orders` a `portfolio` usa gRPC, come richiesto dalla consegna. Usare gRPC anche per le letture interne avrebbe dato contratti tipizzati anche a quelle chiamate, con più definizioni Protobuf e stub da gestire. HTTP/JSON rende semplice provare le API con `curl` o dalla documentazione interattiva.
+
+La consultazione dell'ordine è di sola lettura. Se l'esito resta incerto, il client può chiedere un nuovo tentativo reinviando l'ordine con lo stesso ID e gli stessi dati. Il servizio usa **valori iniziali configurabili** di un secondo per ciascuna chiamata interna del flusso ordini e cinque secondi complessivi per la richiesta. Il retry automatico usa il tempo rimanente.
+
+Provare la consultazione di un ordine incerto e poi il reinvio. La consultazione deve restituire lo stato corrente. Il reinvio deve riutilizzare i dati del primo tentativo e rispettare il budget della richiesta. [Identità e duplicati](ordini.md)

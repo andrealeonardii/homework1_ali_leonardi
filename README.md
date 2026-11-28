@@ -2,7 +2,7 @@
 
 Repository del gruppo per l'Homework 1 di Distributed Systems and Big Data. La [consegna ufficiale](docs/hw-01-dsbd2026.pdf) è la fonte dei requisiti.
 
-Il progetto è nella fase di progettazione: **non sono ancora state approvate l'architettura o le tecnologie**. Il codice applicativo e Docker Compose saranno aggiunti dopo le relative decisioni del gruppo.
+Il progetto è nella fase di progettazione. Il gruppo ha scelto quattro microservizi con Python, FastAPI, SQLAlchemy e un'istanza PostgreSQL dedicata per servizio. La fonte dei prezzi è Twelve Data.
 
 ## Documentazione di progetto
 

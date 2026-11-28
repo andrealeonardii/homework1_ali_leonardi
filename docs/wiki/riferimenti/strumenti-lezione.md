@@ -10,4 +10,4 @@
 | Materiale precedente integrato nella wiki | **Spring**, **Spring Boot**, **Spring Data JPA**, **Hibernate** | Stack Java trattato negli approfondimenti. |
 | Esercitazione precedente | **Flask** | Framework web Python citato in un'esercitazione. |
 
-**Uso nel progetto:** tranne il vincolo gRPC specificato sopra, il gruppo non ha ancora approvato alcuno di questi strumenti. L'elenco non esclude altri framework, librerie o pattern. Qualsiasi scelta che condizioni l'architettura richiede confronto di alternative e approvazione del gruppo nella [pagina delle tecnologie](../decisioni/tecnologie-dati.md).
+Il gruppo ha approvato Python, FastAPI, SQLAlchemy e PostgreSQL. Le motivazioni sono nella [decisione sullo stack](../decisioni/tecnologie-dati.md). Questa pagina conserva il contesto degli altri strumenti trattati a lezione.

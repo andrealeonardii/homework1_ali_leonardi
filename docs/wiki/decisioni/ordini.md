@@ -1,6 +1,6 @@
 # Ordini, concorrenza e idempotenza
 
-**Stato:** Da discutere. Gli invarianti sono fissati dalla consegna; il meccanismo per garantirli è una scelta del gruppo.
+**Identità dell'ordine e gestione della concorrenza approvate il 28 novembre 2026**
 
 **Vincolo:** rifiutare ordini senza cash, quantità o prezzo; conservare esito, prezzo e data; applicare ogni ordine al massimo una volta; mantenere cash e quantità non negativi; conservare il cash come capitale iniziale meno acquisti eseguiti più vendite eseguite. Gli invarianti devono valere in assenza di guasti anche con richieste concorrenti e ripetute.
 
@@ -10,6 +10,56 @@
 
 **Metodo prima del codice:** applicare la [scheda sulle comunicazioni e sull'idempotenza](../progettazione/comunicazioni-idempotenza.md) sia alla richiesta del client sia alla chiamata gRPC verso `portfolio`. Registrare qui l'identità dell'ordine, la risposta ai duplicati e la gestione della concorrenza solo dopo la scelta del gruppo.
 
-**Questioni del gruppo:** identità dell'ordine e richieste duplicate; dove avviene il controllo e l'aggiornamento atomico; conflitti tra richieste concorrenti; stato dell'ordine durante un fallimento remoto; prove da includere nella relazione.
+## Identità dell'ordine
 
-**Prossimo passo:** l'AI esponga alternative e pro/contro; il gruppo approvi la semantica prima di implementarla. Registrare con il [modello](modello.md).
+L'identità dell'ordine deve permettere di riconoscere la stessa operazione tra i tentativi del client e lungo la chiamata che applica l'ordine. Il PDF richiede l'applicazione al massimo una volta. [PDF ufficiale](../../hw-01-dsbd2026.pdf)
+
+| Alternativa | Vantaggio | Costo |
+| --- | --- | --- |
+| **A. Un solo ID generato dal client** | Il client conosce l'ID prima di ricevere una risposta e può usarlo per consultare l'esito. Lo stesso ID arriva a `portfolio`. | Il client deve generarlo e conservarlo prima dell'invio. I servizi devono definire come validarlo e gestirne il riuso. |
+| **B. Chiave di idempotenza del client e ID assegnato da `orders`** | `orders` controlla l'assegnazione degli ID usati per identificare gli ordini. | `orders` deve conservare l'associazione tra i due valori e permettere al client di recuperare l'ID se la prima risposta si perde. |
+
+### Scelta del gruppo
+
+Un membro del gruppo ha confermato in conversazione l'**opzione A** il 28 novembre 2026. Il client genera l'ID prima di inviare l'ordine e lo usa per eventuali tentativi e per consultare l'esito. `orders` usa lo stesso ID nella chiamata gRPC a `portfolio`.
+
+La scelta permette di cercare l'ordine con un ID già noto al client in caso di risposta persa. L'opzione B avrebbe richiesto un'associazione persistente tra due identificativi.
+
+### Conseguenze e verifica
+
+Simulare la perdita della prima risposta al client e verificare che lo stesso ID permetta di ritrovare l'ordine. Verificare che `portfolio` riceva lo stesso ID quando viene ritentata l'applicazione dello stesso ordine.
+
+Il 28 novembre 2026 il gruppo ha completato la decisione approvando un **UUID generato dal client** che identifica un ordine nel sistema. `orders` restituisce un conflitto quando lo stesso UUID viene riusato per un ordine con dati diversi.
+
+## Ordini concorrenti sullo stesso portafoglio
+
+Due ordini distinti possono contendersi lo stesso saldo o le stesse azioni. In entrambe le alternative, `portfolio` registra l'esito associato all'ID dell'ordine nella stessa transazione dell'eventuale aggiornamento di saldo e posizioni.
+
+| Alternativa | Vantaggio | Costo |
+| --- | --- | --- |
+| **1. Un ordine alla volta per portafoglio** | Ogni ordine verifica lo stato risultante dal precedente. Il controllo degli invarianti è semplice da spiegare e verificare. | Ordini sullo stesso portafoglio attendono il proprio turno. |
+| **2. Controllo di versione** | Più richieste possono iniziare in parallelo. | Dopo un conflitto, il servizio deve rileggere lo stato e rivalutare l'ordine prima di riprovare. |
+
+### Scelta del gruppo
+
+Un membro del gruppo ha confermato in conversazione l'**opzione 1** il 28 novembre 2026. `portfolio` elabora in sequenza le richieste sullo stesso portafoglio. Il controllo del saldo o della quantità disponibile, l'eventuale aggiornamento e la registrazione dell'esito associato all'ID fanno parte della stessa transazione.
+
+Questa scelta rende esplicito quale stato usa ogni ordine per decidere. Il controllo di versione avrebbe richiesto anche una politica di riesecuzione in caso di conflitto.
+
+### Conseguenze e verifica
+
+- Inviare due acquisti concorrenti da 6.000 USD su un saldo iniziale di 10.000 USD. Verificare un solo acquisto eseguito, un ordine rifiutato per fondi insufficienti e un saldo finale di 4.000 USD.
+- Inviare due vendite concorrenti di una stessa quantità quando la posizione basta per una sola. Verificare una sola vendita eseguita e quantità finale pari a zero.
+- Simulare un'interruzione prima del completamento della transazione e verificare che saldo, posizioni ed esito conservino uno stato coerente.
+
+## Duplicati nella chiamata a portfolio
+
+Quando riceve lo stesso ID con gli stessi dati della chiamata di applicazione, `portfolio` verifica nella transazione se esiste già un esito per quell'ordine. Se l'esito è presente, lo restituisce. Se l'esito è assente, elabora l'ordine e lo registra con l'eventuale aggiornamento del portafoglio. Così una risposta persa può essere recuperata ripetendo la chiamata. [Decisione sul retry gRPC](comunicazioni.md)
+
+Il meccanismo di serializzazione approvato è un blocco sulla riga del portafoglio in PostgreSQL. [Scelta di persistenza](tecnologie-dati.md)
+
+## Duplicati inviati dal client
+
+Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con l'ID, il prezzo e la data già usati. La consultazione per ID rimane di sola lettura. [Contratti degli ordini](comunicazioni.md)
+
+Provare un reinvio con gli stessi dati e un riuso dell'ID con dati diversi. Verificare il conflitto nel secondo caso e un solo effetto sul portafoglio nel primo.
