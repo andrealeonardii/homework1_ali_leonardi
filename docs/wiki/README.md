@@ -11,6 +11,7 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 
 ## Progettazione
 
+- [Schema a blocchi modificabile (draw.io)](../diagrammi/architettura.drawio) · [anteprima PNG](../diagrammi/architettura.png) — quattro servizi, database dedicati e comunicazioni approvate; i flussi ancora da definire sono evidenziati.
 - [Comunicazioni e idempotenza](progettazione/comunicazioni-idempotenza.md) — scheda per esaminare chiamate, duplicati, fallimenti e concorrenza prima di implementare i servizi.
 
 ## Decisioni
