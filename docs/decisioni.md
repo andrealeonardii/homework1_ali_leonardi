@@ -4,6 +4,8 @@ Questa pagina è l'indice delle scelte progettuali. Ogni tema ha una pagina brev
 
 **Stato attuale:** nessuna scelta architetturale è stata approvata dal gruppo. Le proposte contenute nella consegna non sono decisioni già prese.
 
+**Priorità di progettazione indicata dal gruppo:** discutere in dettaglio [comunicazioni e idempotenza](wiki/progettazione/comunicazioni-idempotenza.md) prima di fissare contratti e implementare gli ordini. Il confronto non approva automaticamente alcun protocollo o meccanismo.
+
 | Tema | Pagina | Stato |
 | --- | --- | --- |
 | Confini e responsabilità dei servizi | [Servizi](wiki/decisioni/servizi.md) | Da discutere |

@@ -8,6 +8,8 @@
 
 **Materiale per il confronto:** [`ticket-office-extended`](../riferimenti/esempi-docenti.md) mostra una chiave di idempotenza salvata con una prenotazione e un client che ritenta dopo una risposta persa. L'ordine richiede anche la chiamata gRPC e la protezione degli invarianti del portafoglio.
 
+**Metodo prima del codice:** applicare la [scheda sulle comunicazioni e sull'idempotenza](../progettazione/comunicazioni-idempotenza.md) sia alla richiesta del client sia alla chiamata gRPC verso `portfolio`. Registrare qui l'identità dell'ordine, la risposta ai duplicati e la gestione della concorrenza solo dopo la scelta del gruppo.
+
 **Questioni del gruppo:** identità dell'ordine e richieste duplicate; dove avviene il controllo e l'aggiornamento atomico; conflitti tra richieste concorrenti; stato dell'ordine durante un fallimento remoto; prove da includere nella relazione.
 
 **Prossimo passo:** l'AI esponga alternative e pro/contro; il gruppo approvi la semantica prima di implementarla. Registrare con il [modello](modello.md).

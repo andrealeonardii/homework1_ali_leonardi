@@ -33,6 +33,7 @@
 
 - Partire dall'indice `docs/wiki/README.md` e leggere solo le pagine pertinenti. Il registro `docs/decisioni.md` indica le scelte ancora aperte. Le regole per gli agenti sono spiegate anche in `docs/wiki/lavoro-agenti.md` per gli strumenti che non leggono automaticamente `AGENTS.md`.
 - Concordare e registrare le scelte aperte prima di implementarle.
+- In fase di progettazione dare priorità a comunicazioni, semantica delle chiamate e idempotenza: usare `docs/wiki/progettazione/comunicazioni-idempotenza.md` per esaminare ogni interazione e i casi di risposta persa, retry, duplicato e concorrenza. Il gruppo approva i meccanismi prima del codice; non dedurli dagli esempi dei docenti.
 - Preferire incrementi piccoli, avviabili e verificabili. Aggiungere test utili per concorrenza, idempotenza e invarianti del portafoglio quando si implementano quelle parti.
 - Tenere `README.md` sufficiente per avvio, configurazione, API e prove con curl o script. La GUI non è richiesta dalla consegna.
 - Preparare una relazione di massimo 3 pagine in PDF o `REPORT.md`, con architettura, chiamate remote e idempotenza, concorrenza, fonte dei prezzi e motivazioni delle scelte. Le figure di supporto non contano nelle 3 pagine.

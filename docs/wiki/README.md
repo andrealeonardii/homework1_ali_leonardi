@@ -9,6 +9,10 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 - [Strumenti visti a lezione](riferimenti/strumenti-lezione.md) — elenco fornito dal gruppo come riferimento, non come scelta tecnologica approvata.
 - [Esempi di codice e lezioni](riferimenti/esempi-docenti.md) — punti utili nei materiali locali e nel repository del docente, con i limiti rispetto all'homework.
 
+## Progettazione
+
+- [Comunicazioni e idempotenza](progettazione/comunicazioni-idempotenza.md) — scheda per esaminare chiamate, duplicati, fallimenti e concorrenza prima di implementare i servizi.
+
 ## Decisioni
 
 Il [registro](../decisioni.md) indica lo stato di ogni tema. Le pagine tematiche sono in [`decisioni/`](decisioni/README.md) e seguono un [modello comune](decisioni/modello.md). **Una pagina “Da discutere” non autorizza l'implementazione di quella scelta.**
