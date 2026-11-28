@@ -76,3 +76,7 @@ Il gruppo aveva sospeso la scelta della firma e della quotazione nei retry. Il 2
 Il 28 novembre 2026 un membro del gruppo ha approvato in conversazione il recupero automatico degli ordini rimasti in stato `IN_PROGRESS` al riavvio di `orders`. Il servizio riprende l'ordine dallo stato persistito. Se prezzo e data sono già registrati, rinvia la richiesta a `portfolio` con lo stesso UUID e la stessa quotazione. Se serve ancora un prezzo, riprende dalla lettura della quotazione.
 
 Era stata considerata la ripresa al reinvio del `POST` da parte del client. Il recupero all'avvio permette di far avanzare gli ordini interrotti anche se il client si è disconnesso. `portfolio` esegue al massimo una volta lo stesso ordine e restituisce l'esito già registrato quando disponibile. La verifica deve coprire un riavvio di `orders` dopo che `portfolio` ha applicato l'ordine e prima che `orders` abbia salvato l'esito. [Contratto di recupero](../progettazione/contratti-ordini.md#recupero-al-riavvio)
+
+## Chiamata arrivata dopo la pulizia
+
+Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `orders` traduce gRPC `FAILED_PRECONDITION` in HTTP `409 USER_WRITE_BLOCKED` quando il marcatore in `portfolio` blocca una scrittura tardiva. Il motivo esplicito consente al client di riconoscere una cancellazione già avviata. L'alternativa era trattare il portafoglio come assente, con un solo caso per il client e senza distinguere lo stato della cancellazione. [Marcatori locali](../progettazione/contratti-cancellazione.md#ordini-in-corso-e-richieste-tardive)

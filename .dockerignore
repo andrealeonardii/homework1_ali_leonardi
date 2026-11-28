@@ -1,0 +1,8 @@
+**
+!common/
+!common/**
+!contracts/
+!contracts/**
+!services/
+!services/**
+**/__pycache__/

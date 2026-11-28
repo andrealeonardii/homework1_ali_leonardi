@@ -21,6 +21,7 @@ Nel flusso di esempio del PDF vanno esaminate almeno la richiesta del client, la
 
 | Interazione nel flusso **di esempio** | Effetto da verificare | Decisione del gruppo |
 | --- | --- | --- |
+| `users` → `portfolio` | Apertura automatica alla registrazione | `users` salva l'UUID e usa il `PUT` idempotente. Dopo un `503` il client reinvia la stessa email e `users` riprende con lo stesso UUID. `portfolio` verifica che l'utente esista e assegna i 10.000 USD una volta sola. [Decisione e recupero](../decisioni/utenti.md#apertura-del-portafoglio-alla-registrazione) |
 | Client → gestione ordini | Creazione e consultazione dell'esito | HTTP/JSON, elaborazione sincrona e UUID generato dal client. Il riuso dell'ID con dati diversi produce un conflitto. La consultazione è di sola lettura. |
 | Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Per un nuovo ordine, `market-data` tenta di recuperare la seduta attesa se manca. Se il tentativo fallisce usa l'ultima chiusura salvata. [Recupero all'inserimento](contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine) |
 | `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Al massimo un retry automatico dopo un timeout, se rimane tempo nella richiesta, con lo stesso ID, prezzo e data registrati prima della prima chiamata. Il blocco sulla riga del portafoglio serializza gli aggiornamenti. [Contratto di ApplyOrder](contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio) |

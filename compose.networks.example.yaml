@@ -1,0 +1,23 @@
+# Optional override for a host whose automatic address pools are exhausted.
+# Check these example subnets are free before passing this as a second -f file.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.253.201.0/28
+  users-db:
+    ipam:
+      config:
+        - subnet: 10.253.201.16/28
+  portfolio-db:
+    ipam:
+      config:
+        - subnet: 10.253.201.32/28
+  orders-db:
+    ipam:
+      config:
+        - subnet: 10.253.201.48/28
+  market-db:
+    ipam:
+      config:
+        - subnet: 10.253.201.64/28

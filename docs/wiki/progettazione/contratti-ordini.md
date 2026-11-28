@@ -6,11 +6,12 @@
 
 | Servizio | Chiamata | Comportamento |
 | --- | --- | --- |
-| `users` | `POST /users` | Registra un indirizzo email e restituisce `user_id`, un UUID assegnato da `users`. |
+| `users` | `POST /users` | Registra l'email e apre automaticamente il portafoglio. Restituisce `201` con `user_id` alla prima conferma e `200` ai reinvii già confermati. Con `503`, reinviare la stessa email per riprendere con lo stesso UUID. [Contratto di registrazione](../decisioni/utenti.md#apertura-del-portafoglio-alla-registrazione) |
 | `users` | `GET /users/{user_id}` | Restituisce l'utente se esiste. `orders` e `portfolio` lo usano per verificare chi invia un nuovo ordine o apre un portafoglio. |
 | `portfolio` | `PUT /portfolios/{user_id}` | Apre il portafoglio con 10.000 USD, oppure restituisce quello esistente in caso di richiesta ripetuta. |
 | `portfolio` | `GET /portfolios/{user_id}` | Restituisce saldo in USD e quantità possedute per simbolo. |
 | `market-data` | `GET /quotes/{symbol}/latest` | Restituisce `symbol`, `close`, `price_date`, `collection_status` e `stale`. `404` indica che manca una chiusura salvata. |
+| `market-data` | `GET /quotes/{symbol}/latest?refresh=true` | `orders` usa questa variante per tentare il recupero della seduta attesa quando manca dal database. |
 | `orders` | `POST /orders` | Inserisce o ritenta un ordine con l'UUID generato dal client. |
 | `orders` | `GET /orders/{order_id}` | Restituisce lo stato registrato per l'UUID. `404` se l'ordine è assente. |
 | `orders` | `GET /users/{user_id}/orders` | Elenca gli ordini registrati per l'utente. |
@@ -43,6 +44,7 @@ La risposta dell'ordine include i campi della richiesta, `status` e, quando disp
 | Utente assente per un nuovo ordine | `404` con motivo `USER_NOT_FOUND`. |
 | `users` o `market-data` irraggiungibile prima dell'invio a `portfolio` | `503` con motivo `DEPENDENCY_UNAVAILABLE`. Il client può ripetere la richiesta con lo stesso UUID. |
 | Risposta gRPC che segnala un errore nei dati già preparati da `orders` | `502` con motivo `PORTFOLIO_CONTRACT_ERROR`. Il servizio conserva lo stato registrato per l'ordine. |
+| `portfolio` blocca `ApplyOrder` dopo la pulizia dell'utente | `409` con motivo `USER_WRITE_BLOCKED`. L'ordine non modifica il portafoglio. |
 
 I motivi di rifiuto previsti sono `NO_PRICE`, `INSUFFICIENT_CASH`, `INSUFFICIENT_QUANTITY` e `PORTFOLIO_NOT_FOUND`. Il codice `201` indica che quel `POST` ha creato l'ordine, anche se per ottenere l'esito è servito il retry gRPC automatico. Se il primo invio HTTP si perde prima della registrazione, il reinvio che crea l'ordine può ricevere `201`. Il gruppo ha scelto di rendere visibile la creazione dopo aver valutato un `200` per tutti gli esiti definitivi. [Semantica HTTP](https://www.rfc-editor.org/rfc/rfc9110.html#section-15)
 
@@ -57,7 +59,7 @@ Il metodo `PortfolioService.ApplyOrder` riceve l'ID, i dati dell'ordine, il prez
 | `ApplyOrderRequest` | `order_id` e `user_id` (UUID come `string`), `symbol` (`string`), `side` (enum con `BUY` e `SELL`), `quantity` (`int64` positivo), `price` (`string` decimale in USD), `price_date` (`string` con data di seduta). |
 | `ApplyOrderResponse` | `order_id`, `status` (enum con `EXECUTED` e `REJECTED`) e `reason` (enum con `INSUFFICIENT_CASH`, `INSUFFICIENT_QUANTITY` e `PORTFOLIO_NOT_FOUND` per i rifiuti). |
 
-Un esito applicativo, incluso un rifiuto per saldo insufficiente, arriva con stato gRPC `OK`. Una richiesta fuori contratto usa `INVALID_ARGUMENT`. Un UUID già associato a dati di applicazione diversi usa `ALREADY_EXISTS`. [Codici gRPC](https://grpc.io/docs/guides/status-codes/) · [Deadline gRPC](https://grpc.io/docs/guides/deadlines/)
+Un esito applicativo, incluso un rifiuto per saldo insufficiente, arriva con stato gRPC `OK`. Una richiesta fuori contratto usa `INVALID_ARGUMENT`. Un UUID già associato a dati di applicazione diversi usa `ALREADY_EXISTS`. Il marcatore di cancellazione blocca le scritture con gRPC `FAILED_PRECONDITION`. [Codici gRPC](https://grpc.io/docs/guides/status-codes/) · [Deadline gRPC](https://grpc.io/docs/guides/deadlines/)
 
 ## Regole per i tentativi
 

@@ -37,6 +37,8 @@ Il 28 novembre 2026 un membro del gruppo ha chiesto di tentare il recupero da Tw
 
 La scelta offre la possibilità di recuperare un aggiornamento saltato prima di eseguire l'ordine. Usare subito la chiusura salvata era l'alternativa discussa, con il vantaggio di una risposta più rapida e senza consumo di crediti durante l'ordine. Il tentativo su richiesta rispetta la quota comune e il tempo della lettura del prezzo. Il gruppo sottoporrà al docente la regola di esecuzione con l'ultima chiusura disponibile dopo un recupero fallito. [Recupero all'inserimento dell'ordine](../progettazione/contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine)
 
+Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `orders` chiede il recupero aggiungendo `?refresh=true` a `GET /quotes/{symbol}/latest`. La consultazione ordinaria legge il dato salvato. L'alternativa era una rotta interna separata, che avrebbe distinto le due intenzioni nel percorso HTTP e richiesto un secondo contratto per la stessa quotazione. L'opzione approvata mantiene lo stesso formato di risposta per entrambe le chiamate.
+
 ## Conseguenze e verifica
 
 Provare due utenti che seguono lo stesso simbolo, una raccolta fallita o saltata e la ripresa con recupero delle sedute mancanti. Verificare il recupero all'inserimento dell'ordine e l'uso dell'ultima chiusura salvata se il tentativo fallisce. Verificare che la data della chiusura resti visibile, che le sedute risultino uniche per simbolo e data e che i tentativi rispettino le quote della chiave usata.

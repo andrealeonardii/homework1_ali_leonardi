@@ -19,6 +19,7 @@ La coppia `(user_id, symbol)` identifica una sola voce. Se serve lo storico, sal
 | Chiamata su market-data | Risposta |
 | --- | --- |
 | `GET /quotes/{symbol}/latest` | Restituisce `200` con `symbol`, `close`, `price_date`, `collection_status` e `stale`. `404 NO_PRICE` se manca una chiusura salvata. |
+| `GET /quotes/{symbol}/latest?refresh=true` | Chiamata di `orders`. Se manca la seduta attesa, tenta il recupero entro il budget di lettura. Risponde con lo stesso formato di `latest`. |
 | `GET /quotes/{symbol}/history?start_date=2026-11-02&end_date=2026-11-27` | `200` con `symbol`, `collection_status` e `items`. L'intervallo include entrambe le date. Ogni voce contiene `price_date`, `open`, `high`, `low`, `close` e `volume`. Una finestra senza sedute salvate restituisce una lista vuota. |
 | `GET /quotes/{symbol}/average?sessions=5` | `200` con `symbol`, `average_close`, `sessions_requested`, `sessions_used`, `start_date`, `end_date` e `collection_status`. Calcola la media sulle ultime sedute disponibili fino al numero richiesto. `404 NO_PRICE` quando mancano sedute. |
 
@@ -37,7 +38,7 @@ Le risposte usano date di seduta `YYYY-MM-DD`, prezzi come stringhe decimali in 
 
 ### Recupero all'inserimento dell'ordine
 
-1. Quando deve associare il prezzo a un nuovo ordine, `orders` chiede a `market-data` l'ultima chiusura con verifica della seduta attesa. Se il dato è già presente viene restituito subito.
+1. Quando deve associare il prezzo a un nuovo ordine, `orders` invia `GET /quotes/{symbol}/latest?refresh=true` a `market-data`. Se l'ultima seduta attesa è già presente, viene restituita senza richiedere dati al provider.
 2. Se manca la seduta attesa, `market-data` tenta una lettura da Twelve Data per quel simbolo se quota e tempo lo consentono. I tentativi concorrenti per lo stesso simbolo e la stessa seduta condividono il recupero. Il tentativo lascia il tempo per rispondere con il dato salvato entro il budget della chiamata.
 3. Se il tentativo recupera la chiusura attesa, `market-data` la salva e la restituisce. In caso di errore, timeout o quota esaurita, restituisce l'ultima chiusura salvata con `price_date` e calcola `stale` sulla data restituita. Se manca qualsiasi chiusura salvata, restituisce `404 NO_PRICE`.
 4. `orders` salva il prezzo restituito e la sua data prima di applicare l'ordine. Un retry di `ApplyOrder` usa la quotazione già associata. [Contratto degli ordini](contratti-ordini.md#regole-per-i-tentativi)

@@ -1,0 +1,160 @@
+name: dsbd-paper-trading
+
+services:
+  users:
+    build: ./services/users
+    ports:
+      - "127.0.0.1:${USERS_PORT:-8001}:8001"
+    environment:
+      DB_HOST: db-users
+      DB_PASSWORD: ${USERS_DB_PASSWORD:?set USERS_DB_PASSWORD in .env}
+      PORTFOLIO_URL: http://portfolio:8002
+      ORDERS_URL: http://orders:8003
+      MARKET_DATA_URL: http://market-data:8004
+      PORTFOLIO_TIMEOUT_SECONDS: ${PORTFOLIO_TIMEOUT_SECONDS:-3}
+      DELETION_TIMEOUT_SECONDS: ${DELETION_TIMEOUT_SECONDS:-1}
+    networks:
+      - default
+      - users-db
+    depends_on:
+      db-users:
+        condition: service_healthy
+
+  portfolio:
+    build:
+      context: .
+      dockerfile: services/portfolio/Dockerfile
+    ports:
+      - "127.0.0.1:${PORTFOLIO_PORT:-8002}:8002"
+    environment:
+      DB_HOST: db-portfolio
+      DB_PASSWORD: ${PORTFOLIO_DB_PASSWORD:?set PORTFOLIO_DB_PASSWORD in .env}
+      USERS_URL: http://users:8001
+      USERS_TIMEOUT_SECONDS: ${USERS_TIMEOUT_SECONDS:-1}
+    networks:
+      - default
+      - portfolio-db
+    depends_on:
+      db-portfolio:
+        condition: service_healthy
+
+  orders:
+    build:
+      context: .
+      dockerfile: services/orders/Dockerfile
+    ports:
+      - "127.0.0.1:${ORDERS_PORT:-8003}:8003"
+    environment:
+      DB_HOST: db-orders
+      DB_PASSWORD: ${ORDERS_DB_PASSWORD:?set ORDERS_DB_PASSWORD in .env}
+      USERS_URL: http://users:8001
+      MARKET_DATA_URL: http://market-data:8004
+      PORTFOLIO_GRPC_TARGET: portfolio:50051
+      ORDER_CALL_TIMEOUT_SECONDS: ${ORDER_CALL_TIMEOUT_SECONDS:-1}
+      ORDER_TIMEOUT_SECONDS: ${ORDER_TIMEOUT_SECONDS:-5}
+    networks:
+      - default
+      - orders-db
+    depends_on:
+      db-orders:
+        condition: service_healthy
+
+  market-data:
+    build:
+      context: .
+      dockerfile: services/market-data/Dockerfile
+    ports:
+      - "127.0.0.1:${MARKET_DATA_PORT:-8004}:8004"
+    environment:
+      DB_HOST: db-market
+      DB_PASSWORD: ${MARKET_DB_PASSWORD:?set MARKET_DB_PASSWORD in .env}
+      USERS_URL: http://users:8001
+      USERS_TIMEOUT_SECONDS: ${USERS_TIMEOUT_SECONDS:-1}
+      TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
+      TWELVE_DATA_URL: ${TWELVE_DATA_URL:-https://api.twelvedata.com}
+      TWELVE_DATA_MINUTE_LIMIT: ${TWELVE_DATA_MINUTE_LIMIT:-8}
+      TWELVE_DATA_DAY_LIMIT: ${TWELVE_DATA_DAY_LIMIT:-800}
+      COLLECTION_POLL_SECONDS: ${COLLECTION_POLL_SECONDS:-5}
+      MARKET_REFRESH_TIMEOUT_SECONDS: ${MARKET_REFRESH_TIMEOUT_SECONDS:-0.55}
+    networks:
+      - default
+      - market-db
+    depends_on:
+      db-market:
+        condition: service_healthy
+
+  db-users:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: users
+      POSTGRES_PASSWORD: ${USERS_DB_PASSWORD:?set USERS_DB_PASSWORD in .env}
+      POSTGRES_DB: users
+    networks:
+      - users-db
+    volumes:
+      - users-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "users", "-d", "users"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  db-portfolio:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: portfolio
+      POSTGRES_PASSWORD: ${PORTFOLIO_DB_PASSWORD:?set PORTFOLIO_DB_PASSWORD in .env}
+      POSTGRES_DB: portfolio
+    networks:
+      - portfolio-db
+    volumes:
+      - portfolio-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "portfolio", "-d", "portfolio"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  db-orders:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: ${ORDERS_DB_PASSWORD:?set ORDERS_DB_PASSWORD in .env}
+      POSTGRES_DB: orders
+    networks:
+      - orders-db
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "orders", "-d", "orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+  db-market:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: ${MARKET_DB_PASSWORD:?set MARKET_DB_PASSWORD in .env}
+      POSTGRES_DB: market
+    networks:
+      - market-db
+    volumes:
+      - market-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "market", "-d", "market"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+networks:
+  users-db:
+  portfolio-db:
+  orders-db:
+  market-db:
+
+volumes:
+  users-data:
+  portfolio-data:
+  orders-data:
+  market-data:

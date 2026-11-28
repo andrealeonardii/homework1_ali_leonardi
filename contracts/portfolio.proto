@@ -1,0 +1,38 @@
+syntax = "proto3";
+package papertrading;
+
+service PortfolioService {
+  rpc ApplyOrder (ApplyOrderRequest) returns (ApplyOrderResponse);
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  BUY = 1;
+  SELL = 2;
+}
+enum Status {
+  STATUS_UNSPECIFIED = 0;
+  EXECUTED = 1;
+  REJECTED = 2;
+}
+enum Reason {
+  REASON_UNSPECIFIED = 0;
+  INSUFFICIENT_CASH = 1;
+  INSUFFICIENT_QUANTITY = 2;
+  PORTFOLIO_NOT_FOUND = 3;
+}
+
+message ApplyOrderRequest {
+  string order_id = 1;
+  string user_id = 2;
+  string symbol = 3;
+  Side side = 4;
+  int64 quantity = 5;
+  string price = 6;
+  string price_date = 7;
+}
+message ApplyOrderResponse {
+  string order_id = 1;
+  Status status = 2;
+  Reason reason = 3;
+}

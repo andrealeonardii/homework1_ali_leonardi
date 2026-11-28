@@ -1,0 +1,13 @@
+services:
+  market-data:
+    environment:
+      TWELVE_DATA_URL: http://test-provider:8005
+      TWELVE_DATA_API_KEY: fixture-key
+      COLLECTION_POLL_SECONDS: "0.5"
+  test-provider:
+    image: python:3.11-slim
+    command: [python, /fixture.py]
+    ports:
+      - "127.0.0.1:${PROVIDER_TEST_PORT:-8005}:8005"
+    volumes:
+      - ./tests/fake_provider.py:/fixture.py:ro
