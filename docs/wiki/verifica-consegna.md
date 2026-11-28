@@ -23,9 +23,21 @@ Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto ri
 
 - [ ] Allineare il comportamento al limite dichiarato e ripetere la prova con il lock. Se il gruppo sceglie di applicare il budget alle sole chiamate remote, chiarirne l'ambito nel contratto e nella relazione.
 
+### Registrazione e gestione del profilo
+
+- [ ] Aggiornare la registrazione nella grafica e nelle API per raccogliere nome, cognome, email e password.
+- [ ] Aggiungere il login e verificare che un utente registrato possa accedere al proprio profilo e portafoglio.
+- [ ] Sistemare il logout e verificare la chiusura della sessione e il ritorno alla schermata di accesso.
+- [ ] Collegare la cancellazione del profilo nella grafica alla cancellazione a cascata. Provare sia il completamento sia la ripresa dopo una risposta `202`. [Contratto di cancellazione](progettazione/contratti-cancellazione.md)
+
+### Integrazione e frequenza di raccolta con Twelve Data
+
+- [ ] Rendere operativa la raccolta con una chiave Twelve Data del gruppo. Dopo le correzioni, provare il recupero dello storico, la lettura della singola seduta durante un ordine e il ripiego sul prezzo salvato. Verificare che i dati reali siano salvati e che l'ordine mostri il prezzo e la data effettivamente usati.
+- [ ] Rivedere come e ogni quanto vengono richiesti i dati. Definire frequenza e orario della raccolta periodica, quando recuperare lo storico e quando tentare un aggiornamento al momento dell'ordine. Valutare disponibilità delle chiusure, sedute di borsa e quota condivisa tra questi flussi. [Decisione sui dati di mercato](decisioni/dati-mercato.md)
+- [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
+
 ## Verifiche per la consegna
 
-- [ ] Ripetere la raccolta con una chiave Twelve Data del gruppo dopo la correzione. Provare lo storico, il recupero della singola seduta durante un ordine e il ripiego sul prezzo salvato. Verificare che il piano utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
 - [ ] Chiedere al docente se è ammesso eseguire un nuovo ordine con l'ultima chiusura salvata, esponendone la data, quando fallisce il recupero di quella più recente. [Decisione sulla quotazione](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine)
 - [ ] Inserire nella relazione i risultati delle prove sui guasti dopo le correzioni. La versione verificata copre i quattro punti richiesti e occupa due pagine nella stampa A4 a 11 pt. [Relazione](../../REPORT.md)
 - [ ] Aggiornare il diagramma di architettura, che indica ancora l'apertura del portafoglio e la cancellazione a cascata come flussi da dettagliare. Aggiornare anche l'anteprima collegata al README. [Schema modificabile](../diagrammi/architettura.drawio) · [Anteprima](../diagrammi/architettura.png)
