@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f8fb">
+  <title>Paper Trading</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-content">
+      <a class="brand" href="/" aria-label="Paper Trading, pagina iniziale">
+        <span class="mark" aria-hidden="true">PT</span><span>Paper Trading</span>
+      </a>
+      <span class="mode">Simulazione</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section id="registration" class="registration" aria-labelledby="register-title">
+      <div class="intro">
+        <p class="eyebrow">IL TUO PORTAFOGLIO VIRTUALE</p>
+        <h1 id="register-title">Inizia con<br class="wide-break"> 10.000 USD</h1>
+        <p>Segui i titoli che ti interessano e prova a comprare e vendere con capitale simulato.</p>
+      </div>
+      <div class="card register-card">
+        <h2>Registrazione</h2>
+        <p>Usa la stessa email per ritrovare il tuo portafoglio su questo progetto.</p>
+        <form id="register-form">
+          <label for="email">Indirizzo email</label>
+          <input id="email" name="email" type="email" autocomplete="email" placeholder="nome@esempio.it" required maxlength="254">
+          <button id="register-submit" class="button primary" type="submit">Apri il portafoglio</button>
+        </form>
+        <p id="register-message" class="message" role="status"></p>
+      </div>
+    </section>
+    <section id="dashboard" hidden aria-labelledby="board-title">
+      <div class="dashboard-heading">
+        <div>
+          <h1 id="board-title" tabindex="-1">Il tuo portafoglio</h1>
+          <p id="account-email" class="account-email"></p>
+        </div>
+        <div class="account-actions">
+          <button type="button" class="button secondary" id="refresh">Aggiorna</button>
+          <button type="button" class="button quiet" id="switch-account">Cambia account</button>
+        </div>
+      </div>
+      <p id="dashboard-message" class="message" role="status"></p>
+      <div class="top-grid">
+        <article class="balance-card" aria-labelledby="balance-title">
+          <h2 id="balance-title">Saldo disponibile</h2>
+          <p class="amount" id="cash">—</p>
+          <p class="balance-caption">Capitale virtuale · USD</p>
+        </article>
+        <article class="card" aria-labelledby="positions-title">
+          <h2 id="positions-title">Posizioni</h2>
+          <div id="positions" class="section-body"><p class="empty">Caricamento…</p></div>
+        </article>
+      </div>
+      <div class="main-grid">
+        <article class="card" aria-labelledby="watch-title">
+          <h2 id="watch-title">Watchlist</h2>
+          <form id="watch-form" class="watch-form">
+            <div class="field">
+              <label for="watch-symbol">Simbolo da seguire</label>
+              <input id="watch-symbol" name="symbol" placeholder="AAPL" maxlength="20" spellcheck="false" autocomplete="off" required>
+            </div>
+            <button type="submit" id="watch-submit" class="button secondary">Aggiungi</button>
+          </form>
+          <p id="watch-message" class="message" role="status"></p>
+          <div id="watchlist" class="section-body"><p class="empty">Caricamento…</p></div>
+        </article>
+        <article class="card" aria-labelledby="trade-title">
+          <h2 id="trade-title">Nuovo ordine</h2>
+          <form id="order-form">
+            <fieldset class="side-picker">
+              <legend>Lato</legend>
+              <label><input type="radio" name="side" value="BUY" checked><span>Acquista</span></label>
+              <label><input type="radio" name="side" value="SELL"><span>Vendi</span></label>
+            </fieldset>
+            <div class="order-fields">
+              <div class="field">
+                <label for="order-symbol">Simbolo</label>
+                <input id="order-symbol" name="symbol" placeholder="AAPL" maxlength="20" spellcheck="false" autocomplete="off" required>
+              </div>
+              <div class="field">
+                <label for="quantity">Quantità</label>
+                <input id="quantity" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="1" required>
+              </div>
+            </div>
+            <p class="hint">L’ordine usa una chiusura giornaliera. Prezzo e data sono visibili nell’esito.</p>
+            <button type="submit" id="order-submit" class="button primary">Invia acquisto</button>
+          </form>
+          <p id="order-message" class="message" role="status"></p>
+        </article>
+      </div>
+      <article class="card order-card" aria-labelledby="orders-title">
+        <h2 id="orders-title">Ordini ed esiti</h2>
+        <div id="orders" class="section-body"><p class="empty">Caricamento…</p></div>
+      </article>
+    </section>
+    <noscript>Attiva JavaScript per usare il portafoglio dal browser.</noscript>
+  </main>
+</body>
+</html>

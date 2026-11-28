@@ -23,6 +23,12 @@ La porta gRPC `50051` è raggiungibile dagli altri servizi sulla rete Compose. L
 
 Su un host Docker con le reti automatiche esaurite, verificare che le sottoreti nell'esempio siano libere e avviare con `docker compose -f compose.yaml -f compose.networks.example.yaml up -d --build`. [Esempio di override](compose.networks.example.yaml)
 
+## Interfaccia web facoltativa
+
+Dopo aver avviato i servizi con Compose, eseguire `python3 ui/serve.py` sullo stesso host e aprire `http://127.0.0.1:8080`. L'interfaccia permette di registrarsi con un'email, vedere saldo e posizioni, gestire la watchlist e inviare ordini di acquisto e vendita. Nella lista degli ordini sono visibili esito, prezzo e data della chiusura. Il pulsante **Riprova** reinvia lo stesso UUID se l'esito resta incerto.
+
+Il server della UI ascolta solo sulla macchina locale. Se i servizi sono su un host remoto, aprire la pagina da una porta `8080` inoltrata verso quell'host. Usare `--port` per cambiare la porta della UI. Se le porte delle API differiscono da quelle predefinite, passare al comando gli stessi valori di `USERS_PORT`, `PORTFOLIO_PORT`, `ORDERS_PORT` e `MARKET_DATA_PORT` usati da Compose.
+
 ## Prova delle API
 
 Registrare l'utente. La risposta contiene `user_id`, da copiare nei comandi successivi. Il portafoglio da 10.000 USD è già aperto al ritorno di `201`. Se la chiamata risponde `503`, reinviare la stessa email per riprendere con lo stesso UUID.
