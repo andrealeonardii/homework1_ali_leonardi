@@ -4,6 +4,12 @@ Repository del gruppo per l'Homework 1 di Distributed Systems and Big Data. La [
 
 Il progetto è nella fase di progettazione. Il gruppo ha scelto quattro microservizi con Python, FastAPI, SQLAlchemy e un'istanza PostgreSQL dedicata per servizio. La fonte dei prezzi è Twelve Data.
 
+## Architettura
+
+![Schema a blocchi dei quattro microservizi, dei database dedicati e delle comunicazioni](docs/diagrammi/architettura.png)
+
+[Schema modificabile in draw.io](docs/diagrammi/architettura.drawio)
+
 ## Documentazione di progetto
 
 - [Wiki del progetto](docs/wiki/README.md): pagine brevi per requisiti, metodo di lavoro e decisioni.
