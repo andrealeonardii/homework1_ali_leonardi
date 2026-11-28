@@ -23,8 +23,10 @@ Nel flusso di esempio del PDF vanno esaminate almeno la richiesta del client, la
 | --- | --- | --- |
 | Client → gestione ordini | Creazione e consultazione dell'esito | HTTP/JSON, elaborazione sincrona e UUID generato dal client. Il riuso dell'ID con dati diversi produce un conflitto. La consultazione è di sola lettura. |
 | Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Lettura HTTP/JSON dell'ultima chiusura salvata e della data della seduta. L'assenza di un prezzo salvato comporta il rifiuto dell'ordine. |
-| `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Al massimo un retry automatico dopo un timeout, se rimane tempo nella richiesta, con lo stesso ID, prezzo e data. Il blocco sulla riga del portafoglio serializza gli aggiornamenti. [Timeout iniziali](../decisioni/comunicazioni.md) |
-| Raccolta prezzi → fonte esterna | Lettura e memorizzazione OHLCV | Twelve Data con intervallo giornaliero. La raccolta riusa i dati salvati e recupera le sedute mancanti. [Decisione sui dati di mercato](../decisioni/dati-mercato.md) |
+| `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Al massimo un retry automatico dopo un timeout, se rimane tempo nella richiesta, con lo stesso ID. Il blocco sulla riga del portafoglio serializza gli aggiornamenti. Firma di `ApplyOrder` e prezzo nei retry [in sospeso](contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio). |
+| Client → `market-data` | Gestione watchlist e consultazione dei prezzi | Il `PUT` per un simbolo è ripetibile. L'associazione è disponibile subito e lo stato della raccolta è consultabile. [Contratti di watchlist e dati di mercato](contratti-watchlist-prezzi.md) |
+| `market-data` → Twelve Data | Lettura e memorizzazione OHLCV | Intervallo giornaliero e nuova raccolta da pianificare in base alla quota e alle sedute mancanti. [Raccolta e recupero](contratti-watchlist-prezzi.md#raccolta-e-recupero) |
+| `users` → `portfolio`, `orders`, `market-data` | Cancellazione a cascata | `DELETE` interni ripetibili e conferme salvate. Il client può riprendere la cancellazione con un nuovo `DELETE`. [Contratto di cancellazione](contratti-cancellazione.md) |
 
 ## Dove serve ragionare sull'idempotenza
 

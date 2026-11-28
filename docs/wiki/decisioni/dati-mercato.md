@@ -25,7 +25,11 @@ La scelta segue il PDF e offre una quota giornaliera più ampia di Alpha Vantage
 - Quando si inizia a seguire un titolo, recuperare lo storico degli ultimi **30 giorni di calendario** e riusare le sedute già salvate. Una chiamata può ottenere tutte le sedute richieste per il simbolo.
 - Aggiornare i simboli seguiti una volta al giorno dopo che Twelve Data rende disponibili i dati di fine giornata. Usare il fuso `America/New_York` e recuperare eventuali sedute mancanti alla raccolta successiva. Salvare un solo record per simbolo e data di seduta e condividere i prezzi tra le watchlist.
 - Limitare la raccolta e il recupero dello storico ai crediti disponibili. `/time_series` costa un credito per simbolo anche se si chiedono più sedute. Un aggiornamento di dieci simboli distinti costa dieci crediti e va distribuito su almeno due finestre di un minuto nel piano Basic. Quando la quota è esaurita, rimandare i simboli rimanenti. [Crediti Twelve Data](https://support.twelvedata.com/en/articles/5615854-credits)
-- Rendere consultabili l'ultima chiusura con la sua data e la media delle chiusure delle ultime N sedute disponibili. Se la raccolta fallisce, mostrare la data dell'ultimo prezzo salvato e lo stato della raccolta. Gli ordini usano l'ultima chiusura salvata con la sua data. Se per il simbolo manca un prezzo salvato, l'ordine viene rifiutato.
+- Rendere consultabili l'ultima chiusura con la sua data e la media delle chiusure delle ultime N sedute disponibili. Se la raccolta fallisce, mostrare la data dell'ultimo prezzo salvato e lo stato della raccolta. Un nuovo ordine usa l'ultima chiusura salvata con la sua data. Se per il simbolo manca un prezzo salvato, l'ordine viene rifiutato.
+
+## Contratti di watchlist e consultazione
+
+Un membro del gruppo ha approvato in conversazione il 28 novembre 2026 le API della watchlist, la consultazione dello storico e della media, e il recupero dello storico dopo l'aggiunta di un titolo. Il `PUT` registra il titolo e restituisce lo stato della raccolta. Attendere la risposta di Twelve Data durante la richiesta era l'alternativa discussa. Il recupero differito consente di aggiungere il titolo anche quando la quota richiede di rimandare il download. La media riporta quante sedute sono state effettivamente usate. [Contratti approvati](../progettazione/contratti-watchlist-prezzi.md)
 
 ## Conseguenze e verifica
 

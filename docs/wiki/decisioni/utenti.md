@@ -15,6 +15,10 @@
 
 Un membro del gruppo ha confermato in conversazione il 28 novembre 2026 la **cancellazione a cascata**. L'operazione rimuove l'utente e i dati associati nei servizi che possiedono portafoglio, ordini e watchlist. I dati di mercato sono condivisi per simbolo e data. [Responsabilità dei servizi](servizi.md)
 
+## Contratto di cancellazione
+
+Un membro del gruppo ha approvato in conversazione il 28 novembre 2026 il coordinamento da parte di `users` e la ripresa al reinvio di `DELETE`. Lo stato persistente e i passi idempotenti permettono di ripartire dopo una risposta persa. Un processo di ripresa automatica era l'alternativa discussa. Il reinvio del client evita la gestione di un processo separato. I servizi usano marcatori locali associati all'UUID per bloccare le scritture tardive. [Contratto approvato](../progettazione/contratti-cancellazione.md)
+
 ## Conseguenze e verifica
 
-La verifica deve includere una cancellazione completata, il guasto di un servizio durante la cancellazione e la ripetizione della richiesta. Gli ordini in corso e i retry vanno coordinati con la cancellazione per evitare che ricreino dati già rimossi. Il dettaglio del coordinamento e della ripresa dopo un guasto va definito nel disegno delle chiamate di cancellazione.
+La verifica deve includere una cancellazione completata, il guasto di un servizio durante la cancellazione, la ripetizione della richiesta e un retry di ordine arrivato dopo la pulizia del portafoglio.

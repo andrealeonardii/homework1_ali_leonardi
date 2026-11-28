@@ -1,0 +1,42 @@
+# Contratti di watchlist e dati di mercato
+
+**Contratti approvati il 28 novembre 2026.** Questa pagina dettaglia le API HTTP/JSON di `market-data` e la raccolta giornaliera con Twelve Data. [Decisione sui dati di mercato](../decisioni/dati-mercato.md)
+
+## Watchlist
+
+| Chiamata su market-data | Risposta |
+| --- | --- |
+| `GET /users/{user_id}/watchlist` | `200` con `user_id` e `items`, anche se la lista è vuota. Ogni voce contiene `symbol`, `has_history` e `collection_status`. |
+| `PUT /users/{user_id}/watchlist/{symbol}` | `201` con la voce creata oppure `200` con quella già presente. Se occorre recuperare lo storico, l'associazione è disponibile subito, con lo stato della raccolta. |
+| `DELETE /users/{user_id}/watchlist/{symbol}` | `204` dopo la rimozione o se l'associazione è già assente. |
+
+`market-data` normalizza il simbolo in maiuscolo. Prima di leggere o aggiungere voci verifica l'utente tramite `users`. Restituisce `404 USER_NOT_FOUND` per un utente assente, `409 USER_DELETION_IN_PROGRESS` se sta per essere cancellato e `503 DEPENDENCY_UNAVAILABLE` se il controllo è irraggiungibile. La rimozione della singola voce agisce sull'associazione locale. [Contratto di cancellazione](contratti-cancellazione.md)
+
+La coppia `(user_id, symbol)` identifica una sola voce. Se serve lo storico, salvare associazione e lavoro da eseguire nella stessa transazione locale. Più utenti con lo stesso simbolo condividono i dati e lo stesso lavoro pendente. Il gruppo ha scelto di registrare subito la voce e recuperare lo storico in seguito. Attendere Twelve Data durante il `PUT` darebbe un esito immediato sullo storico, al costo di legare la watchlist alle attese e alla quota del provider.
+
+## Consultazione dei prezzi
+
+| Chiamata su market-data | Risposta |
+| --- | --- |
+| `GET /quotes/{symbol}/latest` | La rotta già approvata restituisce `200` con `symbol`, `close`, `price_date` e `collection_status`. `404 NO_PRICE` se manca una chiusura salvata. |
+| `GET /quotes/{symbol}/history?start_date=2026-11-02&end_date=2026-11-27` | `200` con `symbol`, `collection_status` e `items`. L'intervallo include entrambe le date. Ogni voce contiene `price_date`, `open`, `high`, `low`, `close` e `volume`. Una finestra senza sedute salvate restituisce una lista vuota. |
+| `GET /quotes/{symbol}/average?sessions=5` | `200` con `symbol`, `average_close`, `sessions_requested`, `sessions_used`, `start_date`, `end_date` e `collection_status`. Calcola la media sulle ultime sedute disponibili fino al numero richiesto. `404 NO_PRICE` quando mancano sedute. |
+
+Le risposte usano date di seduta `YYYY-MM-DD`, prezzi come stringhe decimali in USD e volume intero. Intervalli invertiti, date non valide e `sessions` minore di uno restituiscono `422`. Il numero di sedute usate permette di riconoscere una media fatta su uno storico parziale.
+
+`collection_status` vale `NOT_COLLECTED` per simboli mai richiesti, `PENDING` se la raccolta è in attesa o in corso, `OK` dopo il completamento, `DEFERRED` se la quota ne impone il rinvio e `FAILED` dopo un errore di raccolta. `has_history` indica la presenza di dati già salvati. Se esiste una chiusura precedente, `latest` la restituisce con la sua data anche dopo un errore di raccolta.
+
+## Raccolta e recupero
+
+1. Al primo seguito di un simbolo, recuperare le sedute degli ultimi 30 giorni di calendario a New York. Una raccolta già completata per lo stesso intervallo serve anche gli utenti successivi.
+2. Una volta al giorno, dopo la disponibilità dei dati di fine giornata del provider, raccogliere i simboli distinti presenti nelle watchlist. Calcolare le finestre di raccolta nel fuso `America/New_York`. Usare `GET /time_series` di Twelve Data con `symbol`, `interval=1day` e i parametri di data per recuperare le sedute mancanti. La chiave API proviene dalla configurazione d'ambiente. [Parametri dello storico](https://support.twelvedata.com/en/articles/5214728-getting-historical-data)
+3. Inserire o aggiornare le sedute per `(symbol, price_date)`. Registrare l'intervallo di raccolta completato insieme ai dati. Dopo un guasto o un riavvio, riprendere la finestra dall'ultimo intervallo completato. Anche se si scarica una finestra già elaborata, il salvataggio produce una sola riga per seduta e simbolo.
+4. Condividere la quota tra import iniziali e raccolta giornaliera. Con `/time_series` si spende un credito per simbolo anche in una richiesta con più titoli. Sul piano Basic, al limite di 8 crediti al minuto o 800 al giorno registrare `DEFERRED` e riprendere al rinnovo della quota che ha causato il rinvio. Applicare lo stesso rinvio quando il provider segnala che la quota è esaurita. [Crediti Twelve Data](https://support.twelvedata.com/en/articles/5615854-credits) · [Piano Basic](https://twelvedata.com/pricing)
+
+## Scenari da verificare
+
+- Due utenti aggiungono contemporaneamente lo stesso titolo. Entrambe le associazioni sono presenti con un solo recupero dello storico.
+- La prima raccolta fallisce. La watchlist mostra `FAILED` e `has_history=false`. Dopo il recupero, le API restituiscono le sedute senza doppioni.
+- Un aggiornamento salta dopo che il titolo ha già uno storico. `latest` restituisce il vecchio prezzo con la data corretta. La raccolta successiva recupera le sedute perse.
+- La media richiesta su cinque sedute con tre salvate riporta `sessions_used=3`. Una finestra storica senza sedute restituisce una lista vuota.
+- La quota si esaurisce a metà raccolta. I simboli in attesa vengono ripresi dopo il rinnovo della quota.

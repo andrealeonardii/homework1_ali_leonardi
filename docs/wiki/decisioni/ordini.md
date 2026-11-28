@@ -60,6 +60,6 @@ Il meccanismo di serializzazione approvato è un blocco sulla riga del portafogl
 
 ## Duplicati inviati dal client
 
-Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con l'ID, il prezzo e la data già usati. La consultazione per ID rimane di sola lettura. [Contratti degli ordini](comunicazioni.md)
+Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con lo stesso ID. La consultazione per ID è di sola lettura. La regola sulla quotazione nei retry è [in sospeso in attesa del parere del docente](comunicazioni.md#punto-in-sospeso-per-il-docente).
 
 Provare un reinvio con gli stessi dati e un riuso dell'ID con dati diversi. Verificare il conflitto nel secondo caso e un solo effetto sul portafoglio nel primo.
