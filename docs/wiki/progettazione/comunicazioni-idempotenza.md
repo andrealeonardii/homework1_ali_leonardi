@@ -23,8 +23,8 @@ Nel flusso di esempio del PDF vanno esaminate almeno la richiesta del client, la
 | --- | --- | --- |
 | `users` → `portfolio` | Apertura automatica alla registrazione | `users` salva l'UUID e usa il `PUT` idempotente. Dopo un `503` il client reinvia la stessa email e `users` riprende con lo stesso UUID. `portfolio` verifica che l'utente esista e assegna i 10.000 USD una volta sola. [Decisione e recupero](../decisioni/utenti.md#apertura-del-portafoglio-alla-registrazione) |
 | Client → gestione ordini | Creazione e consultazione dell'esito | HTTP/JSON, elaborazione sincrona e UUID generato dal client. Il riuso dell'ID con dati diversi produce un conflitto. La consultazione è di sola lettura. |
-| Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Per un nuovo ordine, `market-data` tenta di recuperare la seduta attesa se manca. Se il tentativo fallisce usa l'ultima chiusura salvata. [Recupero all'inserimento](contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine) |
-| `orders` → `portfolio` | Applicazione dell'ordine via gRPC, vincolo del PDF | Al massimo un retry automatico dopo un timeout, se rimane tempo nella richiesta, con lo stesso ID, prezzo e data registrati prima della prima chiamata. Il blocco sulla riga del portafoglio serializza gli aggiornamenti. [Contratto di ApplyOrder](contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio) |
+| Gestione ordini → dati di mercato | Lettura del prezzo e della sua data | Se il recupero fallisce, `orders` resta in `PENDING` e riprende automaticamente quando la chiusura della seduta prevista è salvata. [Recupero all'inserimento](contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine) |
+| `orders` → `portfolio` | Preparazione e applicazione dell'ordine via gRPC | Al massimo un retry di preparazione. Due tentativi senza risposta chiudono l'ordine in `FAILED`. `orders` recupera automaticamente una conferma già decisa con lo stesso UUID, prezzo e data. [Contratto gRPC](contratti-ordini.md#chiamate-grpc-da-orders-a-portfolio) |
 | Client → `market-data` | Gestione watchlist e consultazione dei prezzi | Il `PUT` per un simbolo è ripetibile. L'associazione è disponibile subito e lo stato della raccolta è consultabile. [Contratti di watchlist e dati di mercato](contratti-watchlist-prezzi.md) |
 | `market-data` → Twelve Data | Lettura e memorizzazione OHLCV | Intervallo giornaliero e nuova raccolta da pianificare in base alla quota e alle sedute mancanti. [Raccolta e recupero](contratti-watchlist-prezzi.md#raccolta-e-recupero) |
 | `users` → `portfolio`, `orders`, `market-data` | Cancellazione a cascata | `DELETE` interni ripetibili e conferme salvate. Il client può riprendere la cancellazione con un nuovo `DELETE`. [Contratto di cancellazione](contratti-cancellazione.md) |
@@ -60,6 +60,7 @@ Valutare separatamente la richiesta **client → servizio ordini** e la chiamata
 2. Il portafoglio applica l'ordine, ma la risposta gRPC non arriva: che cosa osserva `orders` e quale azione è ammessa?
 3. Due acquisti concorrenti contendono lo stesso cash; due vendite la stessa quantità.
 4. `orders` si riavvia dopo l'effetto in `portfolio` e prima di registrare l'esito. Verificare il [recupero automatico](contratti-ordini.md#recupero-al-riavvio) e un solo aggiornamento del portafoglio.
-5. La lettura del prezzo o la fonte esterna fallisce; nessun prezzo disponibile oppure ultimo prezzo datato.
+5. La fonte esterna fallisce. Verificare che l'ordine attenda la seduta attesa, anche con una chiusura precedente in archivio.
+6. Si perdono entrambe le risposte della preparazione. Verificare `FAILED` e saldo invariato.
 
-Per ogni scenario annotare **esito certo, rifiuto o esito incerto**, impatto sugli invarianti, risposta del client e prova prevista. Usare il risultato per motivare il diagramma delle interazioni e la sezione su chiamate remote, idempotenza e concorrenza nella relazione.
+Per ogni scenario annotare lo stato esposto al client, l'impatto sugli invarianti e il risultato della prova.

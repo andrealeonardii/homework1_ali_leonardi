@@ -9,6 +9,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -149,19 +150,29 @@ def delete_watchlist(user_id: UUID):
     return Response(status_code=204)
 
 
-@app.get("/quotes/{symbol}/latest", response_model=LatestInfo)
-def latest(symbol: str, refresh: bool = False):
+@app.get("/quotes/{symbol}/latest", response_model=LatestInfo,
+         responses={202: {"description": "Chiusura attesa ancora in raccolta"}})
+def latest(symbol: str, refresh: bool = False, price_date: date | None = None):
     symbol = ticker(symbol)
     now = datetime.now(UTC)
+    expected = expected_session(now)
+    if price_date is not None and (not refresh or price_date > expected):
+        raise HTTPException(status_code=422, detail="price_date requires refresh and an available session date")
+    target = price_date or expected
     if refresh:
-        collect(app.state.provider, app.state.key, symbol, now, refresh=True, timeout=REFRESH_TIMEOUT)
+        collect(app.state.provider, app.state.key, symbol, now, refresh=True, timeout=REFRESH_TIMEOUT, price_date=target)
     with transaction() as session:
-        bar = last_bar(session, symbol)
+        bar = session.get(Bar, (symbol, target)) if refresh else last_bar(session, symbol)
         if bar is None:
+            if refresh:
+                return JSONResponse(status_code=202, content={
+                    "reason": "PRICE_PENDING",
+                    "price_date": target.isoformat(),
+                })
             return error(404, "NO_PRICE")
         return LatestInfo(
             symbol=symbol, close=bar.close, price_date=bar.price_date,
-            collection_status=status(session, symbol), stale=bar.price_date < expected_session(now),
+            collection_status=status(session, symbol), stale=bar.price_date < expected,
         )
 
 

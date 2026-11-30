@@ -28,7 +28,7 @@ Il `DELETE` restituisce `404 USER_NOT_FOUND` per un UUID privo sia di utente sia
 
 Ogni partecipante serializza la pulizia e le proprie scritture sullo stesso UUID utente tramite una riga di controllo nel proprio database. Nella transazione locale di cancellazione, il servizio imposta il marcatore di cancellazione su quella riga e rimuove i dati elencati nella tabella. Le scritture successive verificano il marcatore nella stessa transazione, anche se i dati da modificare sono già stati rimossi.
 
-Un'operazione già in corso può completarsi se la sua transazione precede la pulizia locale. La pulizia rimuove anche i dati prodotti da quell'operazione. Una scrittura HTTP già avviata che trova il marcatore riceve `409 USER_WRITE_BLOCKED`. Il client può consultare lo stato della cancellazione su `users`. Se una chiamata gRPC tardiva ad [ApplyOrder](contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio) trova il marcatore in `portfolio`, riceve `FAILED_PRECONDITION` e `orders` restituisce lo stesso HTTP `409`.
+Un'operazione già in corso può completarsi se la sua transazione precede la pulizia locale. La pulizia rimuove anche i dati prodotti da quell'operazione, comprese le preparazioni persistite. Una scrittura HTTP già avviata che trova il marcatore riceve `409 USER_WRITE_BLOCKED`. Il client può consultare lo stato della cancellazione su `users`. Se una chiamata gRPC tardiva di [preparazione o conferma](contratti-ordini.md#chiamate-grpc-da-orders-a-portfolio) trova il marcatore in `portfolio`, riceve `FAILED_PRECONDITION` e `orders` restituisce lo stesso HTTP `409`.
 
 ## Alternative considerate
 

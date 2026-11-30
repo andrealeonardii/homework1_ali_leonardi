@@ -25,7 +25,7 @@ Su un host Docker con le reti automatiche esaurite, verificare che le sottoreti 
 
 ## Interfaccia web facoltativa
 
-Dopo aver avviato i servizi con Compose, eseguire `python3 ui/serve.py` sullo stesso host e aprire `http://127.0.0.1:8080`. L'interfaccia permette di registrarsi con un'email, vedere saldo e posizioni, gestire la watchlist e inviare ordini di acquisto e vendita. Nella lista degli ordini sono visibili esito, prezzo e data della chiusura. Il pulsante **Riprova** reinvia lo stesso UUID se l'esito resta incerto.
+Dopo aver avviato i servizi con Compose, eseguire `python3 ui/serve.py` sullo stesso host e aprire `http://127.0.0.1:8080`. L'interfaccia permette di registrarsi con un'email, vedere saldo e posizioni, gestire la watchlist e inviare ordini. La lista mostra l'esito, il prezzo e la data della seduta. Gli ordini in attesa della quotazione o in conferma si aggiornano automaticamente. Il pulsante **Riprova** reinvia lo stesso UUID dopo un problema di invio dal browser.
 
 Il server della UI ascolta solo sulla macchina locale. Se i servizi sono su un host remoto, aprire la pagina da una porta `8080` inoltrata verso quell'host. Usare `--port` per cambiare la porta della UI. Se le porte delle API differiscono da quelle predefinite, passare al comando gli stessi valori di `USERS_PORT`, `PORTFOLIO_PORT`, `ORDERS_PORT` e `MARKET_DATA_PORT` usati da Compose.
 
@@ -44,7 +44,7 @@ curl -fsS http://localhost:8004/quotes/AAPL/latest
 curl -fsS 'http://localhost:8004/quotes/AAPL/average?sessions=5'
 ```
 
-Il recupero dello storico avviene dopo il `PUT` e il suo stato è consultabile nella watchlist. Un nuovo ordine chiede a `market-data` di recuperare la seduta attesa, se manca. Se il recupero fallisce, usa l'ultima chiusura salvata con la sua data. Se il database non contiene alcuna chiusura, l'ordine viene rifiutato con `NO_PRICE`. Generare un UUID e conservarlo per eventuali reinvii.
+Il recupero dello storico avviene dopo il `PUT` e il suo stato è consultabile nella watchlist. Se manca la chiusura attesa, il nuovo ordine resta `PENDING` con `pending_price_date`. Dopo un fallimento di raccolta, il recupero dal provider riprende alla successiva giornata di pubblicazione. L'ordine riparte automaticamente con la chiusura della seduta registrata. Generare un UUID e conservarlo per eventuali reinvii.
 
 ```sh
 order_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
@@ -57,9 +57,11 @@ curl -i -X DELETE "http://localhost:8001/users/$user_id"
 curl -fsS "http://localhost:8001/users/$user_id/deletion"
 ```
 
-Un ordine `UNCERTAIN` si può riprovare con lo stesso UUID e gli stessi dati. Se un ordine in corso raggiunge `portfolio` dopo la pulizia, il client riceve `409 USER_WRITE_BLOCKED`. La cancellazione risponde `204` al completamento. Se risponde `202`, un nuovo `DELETE` riprende l'operazione. Per dettagli su storico, rimozione dalla watchlist e codici di errore, consultare i [contratti](docs/wiki/README.md#progettazione).
+Se entrambi i tentativi di preparazione gRPC terminano senza risposta, l'ordine diventa definitivamente `FAILED` con `PORTFOLIO_NO_RESPONSE` e il portafoglio resta invariato. Se si perde la risposta dopo la decisione di confermare, `orders` recupera automaticamente da `COMMITTING`. Usare `GET /orders/{order_id}` per seguire entrambi i flussi. Un nuovo ordine dopo `FAILED` richiede un nuovo UUID.
 
-I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s), `MARKET_REFRESH_TIMEOUT_SECONDS` (0,55 s per il recupero su richiesta), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). I limiti di raccolta configurabili sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
+Se una scrittura raggiunge `portfolio` dopo la pulizia, il client riceve `409 USER_WRITE_BLOCKED`. La cancellazione risponde `204` al completamento. Se risponde `202`, un nuovo `DELETE` riprende l'operazione. [Contratti HTTP e gRPC](docs/wiki/README.md#progettazione)
+
+I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s per il budget delle chiamate del flusso), `MARKET_REFRESH_TIMEOUT_SECONDS` (0,55 s per il recupero su richiesta), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). L'intervallo tra le scansioni degli ordini si configura con `PENDING_ORDER_POLL_SECONDS` (5 s). I limiti di raccolta sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
 
 ## Prove di integrazione
 
@@ -67,8 +69,8 @@ Usare un progetto Compose separato per le prove. Il provider nella configurazion
 
 ```sh
 docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml up -d --build --wait
-python3 -m unittest discover -s tests -v
+TEST_COMPOSE_PROJECT=dsbd-test python3 -m unittest discover -s tests -v
 docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml down -v
 ```
 
-I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. Verificano registrazione, raccolta dei prezzi, ordini concorrenti, deduplicazione e cancellazione a cascata.
+I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. `TEST_COMPOSE_PROJECT` indica il progetto isolato in cui il test simula la raccolta del giorno dopo. La configurazione di test può perdere risposte gRPC dopo che il vero `portfolio` le ha prodotte. Le prove coprono anche ordini concorrenti, deduplicazione e cancellazione a cascata.

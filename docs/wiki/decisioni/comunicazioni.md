@@ -2,6 +2,20 @@
 
 **Elaborazione sincrona, contratti HTTP e gRPC e limite del retry approvati il 28 novembre 2026**
 
+**Aggiornamento del 30 novembre 2026.** Il gruppo ha riportato il chiarimento del docente secondo cui l'ordine deve risultare fallito se la chiamata gRPC e il suo retry terminano senza risposta. Il gruppo ha approvato in conversazione **preparazione e conferma**. La scelta sostituisce il protocollo a una sola chiamata descritto nello storico di questa pagina.
+
+## Preparazione e conferma gRPC
+
+1. `orders` salva prezzo e data, poi chiama `PrepareOrder`. `portfolio` registra i dati per UUID senza modificare saldo o posizioni. `orders` fa al massimo un retry della preparazione entro il budget. Se non riceve risposta da entrambi i tentativi, salva `FAILED` con `PORTFOLIO_NO_RESPONSE`. Una preparazione tardiva o già persistita rimane inerte.
+2. Dopo `PREPARED`, `orders` registra `COMMITTING` nel proprio database prima di chiamare `ApplyOrder`. `portfolio` esegue i controlli e registra l'esito insieme all'eventuale modifica del portafoglio nella stessa transazione PostgreSQL. Conferme ripetute usano lo stesso UUID, prezzo e data e restituiscono l'esito registrato.
+3. Se si perde la risposta della conferma, la decisione durevole è già presa. L'ordine resta `COMMITTING` mentre `orders` recupera automaticamente l'esito, anche dopo un riavvio. I database dei due servizi restano separati. [Contratto gRPC](../progettazione/contratti-ordini.md#chiamate-grpc-da-orders-a-portfolio) · [Codici gRPC](https://grpc.io/docs/guides/status-codes/)
+
+Il gruppo ha valutato anche di mantenere una sola chiamata di applicazione e verificare dopo due timeout se avesse già aggiornato il saldo. Questa alternativa recupererebbe un'esecuzione già avvenuta, con il costo di poter rispondere `EXECUTED` anche dopo due timeout. Preparare e confermare aggiunge un round trip al percorso normale e un recupero dopo la decisione. Consente di concludere `FAILED` prima di qualunque movimento anche se la risposta della preparazione è stata persa. La preparazione salva i dati immutabili, senza riservare disponibilità. I controlli su cash e quantità avvengono alla conferma.
+
+I paragrafi seguenti conservano le scelte iniziali del 28 novembre, compresa la precedente gestione dell'esito incerto.
+
+## Decisioni iniziali del 28 novembre
+
 **Vincolo:** il PDF lascia a scelta del gruppo le altre chiamate. La comunicazione diretta e sincrona è ammessa, non prescritta. La relazione deve discutere chiamate remote, idempotenza e, se applicabili, timeout, retry e semantica dei fallimenti.
 
 **Spunto dalle spiegazioni orali:** il flusso sincrono dell'ordine è un esempio semplice per questa fase; Kafka e code non sono necessari per mostrarne i principi. Il PDF lascia comunque al gruppo la scelta delle altre chiamate. Spiegare cosa accade quando una chiamata a cascata fallisce o lascia l'esito incerto.
@@ -67,9 +81,9 @@ Il gruppo ha approvato i contratti HTTP del primo incremento in conversazione il
 
 Provare la consultazione di un ordine incerto e poi il reinvio. La consultazione deve restituire lo stato corrente. Il reinvio deve usare lo stesso ID e rispettare il budget della richiesta. [Identità e duplicati](ordini.md)
 
-### Contratto gRPC confermato
+### Quotazione fissata per i retry
 
-Il gruppo aveva sospeso la scelta della firma e della quotazione nei retry. Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `PortfolioService.ApplyOrder` riceve l'ID, i dati dell'ordine, il prezzo e la data della seduta. `orders` salva la quotazione prima della prima chiamata e la riusa nei tentativi successivi. L'alternativa valutata era usare la nuova chiusura nel retry. La scelta mantiene identico il controvalore dello stesso ordine anche se il prezzo cambia durante il recupero. [Contratto gRPC](../progettazione/contratti-ordini.md#chiamata-grpc-da-orders-a-portfolio)
+Il gruppo aveva sospeso la scelta della firma e della quotazione nei retry. Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `PortfolioService.ApplyOrder` riceve l'ID, i dati dell'ordine, il prezzo e la data della seduta. `orders` salva la quotazione prima della prima chiamata e la riusa nei tentativi successivi. L'alternativa valutata era usare la nuova chiusura nel retry. La scelta mantiene identico il controvalore dello stesso ordine anche se il prezzo cambia durante il recupero. [Contratto gRPC](../progettazione/contratti-ordini.md#chiamate-grpc-da-orders-a-portfolio)
 
 ### Recupero al riavvio di orders
 

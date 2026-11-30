@@ -79,14 +79,14 @@ def fetch(provider, key, symbol, start, end, timeout):
     try:
         reply = provider.get("/time_series", params={
             "symbol": symbol, "interval": "1day", "start_date": start.isoformat(),
-            "end_date": end.isoformat(), "outputsize": 5000, "country": "United States",
+            "end_date": (end + timedelta(days=1)).isoformat(), "outputsize": 5000, "country": "United States",
         }, headers={"Authorization": f"apikey {key}"}, timeout=timeout)
         try:
             payload = reply.json()
         except ValueError:
             payload = {}
         if reply.status_code == 429 or payload.get("code") in (429, "429"):
-            return "DEFERRED", provider_limit(reply, payload, now), []
+            return "FAILED", provider_limit(reply, payload, now), []
         reply.raise_for_status()
         if payload.get("meta", {}).get("currency", "USD") != "USD":
             raise ValueError("Unexpected quote currency")
@@ -123,7 +123,7 @@ def save_bars(session, bars):
     ))
 
 
-def collect(provider, key, symbol, now, *, refresh=False, timeout=5):
+def collect(provider, key, symbol, now, *, refresh=False, timeout=5, price_date=None):
     expected = expected_session(now)
     deadline = monotonic() + timeout
     with transaction() as session, session.begin():
@@ -137,15 +137,16 @@ def collect(provider, key, symbol, now, *, refresh=False, timeout=5):
             sleep(min(0.02, remaining))
         session.execute(insert(Collection).values(symbol=symbol, status="PENDING").on_conflict_do_nothing())
         state = session.get(Collection, symbol)
+        if state.failed_for is not None and state.failed_for >= expected:
+            return
         if state.deferred_until and state.deferred_until > now:
             return
         if refresh:
-            previous = last_bar(session, symbol)
-            if (previous and previous.price_date >= expected) or (state.refresh_after and state.refresh_after > now):
+            start = end = price_date or expected
+            if session.get(Bar, (symbol, end)) or (state.refresh_after and state.refresh_after > now):
                 return
-            start = end = expected
         else:
-            if state.initial_start is None or state.failed_for == expected:
+            if state.initial_start is None:
                 return
             if state.covered_through is not None and state.covered_through >= expected:
                 return
@@ -158,14 +159,14 @@ def collect(provider, key, symbol, now, *, refresh=False, timeout=5):
         status, until, bars = fetch(provider, key, symbol, start, end, remaining)
         save_bars(session, bars)
         state.status, state.deferred_until = status, until
+        if status == "FAILED":
+            state.failed_for = expected
         if refresh:
             state.refresh_after = now + timedelta(minutes=1)
         elif status == "OK":
             state.covered_start = state.covered_start or start
             state.covered_through = end
             state.failed_for = None
-        elif status == "FAILED":
-            state.failed_for = expected
         LOG.info("Collection %s for %s (%s to %s)", status, symbol, start, end)
 
 

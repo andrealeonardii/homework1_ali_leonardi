@@ -9,10 +9,10 @@ Il gruppo ha approvato la **suddivisione in quattro servizi** il 28 novembre 202
 | Tema | Pagina | Stato |
 | --- | --- | --- |
 | Confini e responsabilità dei servizi | [Servizi](wiki/decisioni/servizi.md) | Approvata il 28 novembre 2026 (`users`, `market-data`, `orders` e `portfolio`). |
-| Comunicazioni tra servizi e gestione dei fallimenti | [Comunicazioni](wiki/decisioni/comunicazioni.md) | Approvati flusso sincrono, limite del retry, timeout iniziali e recupero di `orders` al riavvio. `ApplyOrder` riusa prezzo e data registrati. Approvata la risposta `409 USER_WRITE_BLOCKED` per una scrittura che arriva dopo la pulizia. |
+| Comunicazioni tra servizi e gestione dei fallimenti | [Comunicazioni](wiki/decisioni/comunicazioni.md) | Il 30 novembre 2026 il gruppo ha approvato preparazione e conferma gRPC. Due tentativi di preparazione senza risposta producono `FAILED`. La conferma già decisa viene recuperata automaticamente. |
 | Linguaggio, framework, database e dati | [Tecnologie e dati](wiki/decisioni/tecnologie-dati.md) | Approvati Python, FastAPI, SQLAlchemy e PostgreSQL il 28 novembre 2026. |
 | Container, volumi, reti e scalabilità | [Infrastruttura](wiki/decisioni/infrastruttura.md) | Approvata un'istanza PostgreSQL dedicata per ciascuno dei quattro servizi il 28 novembre 2026. |
-| Fonte dei prezzi, raccolta e recupero | [Dati di mercato](wiki/decisioni/dati-mercato.md) | Approvati Twelve Data, raccolta OHLCV, storico, watchlist e recupero su richiesta di `orders` con `refresh=true`. L'uso dell'ultimo prezzo salvato va sottoposto al docente. |
+| Fonte dei prezzi, raccolta e recupero | [Dati di mercato](wiki/decisioni/dati-mercato.md) | Dopo il chiarimento riportato il 30 novembre 2026, l'ordine resta `PENDING` quando manca la chiusura attesa e riprende automaticamente quando viene recuperata. |
 | Ordini, concorrenza e idempotenza | [Ordini](wiki/decisioni/ordini.md) | Approvati UUID del client, elaborazione di un ordine alla volta per portafoglio e regole per duplicati e riuso dell'ID. Documentate le verifiche dei tre invarianti. |
 | Registrazione, cancellazione e ciclo di vita degli utenti | [Utenti](wiki/decisioni/utenti.md) | Approvata l'apertura automatica del portafoglio con ripresa al reinvio di `POST` per la stessa email. Approvate la cancellazione a cascata e la ripresa al reinvio di `DELETE`. |
 

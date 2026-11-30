@@ -53,13 +53,13 @@ Questa scelta rende esplicito quale stato usa ogni ordine per decidere. Il contr
 
 ## Duplicati nella chiamata a portfolio
 
-Quando riceve lo stesso ID con gli stessi dati della chiamata di applicazione, `portfolio` verifica nella transazione se esiste già un esito per quell'ordine. Se l'esito è presente, lo restituisce. Se l'esito è assente, elabora l'ordine e lo registra con l'eventuale aggiornamento del portafoglio. Così una risposta persa può essere recuperata ripetendo la chiamata. [Decisione sul retry gRPC](comunicazioni.md)
+La preparazione e la conferma usano lo stesso UUID e gli stessi dati. `portfolio` salva la preparazione senza movimentare il portafoglio. Alla prima conferma verifica la disponibilità effettiva e salva l'esito insieme all'eventuale aggiornamento. Le conferme successive restituiscono l'esito già registrato. [Decisione sul retry gRPC](comunicazioni.md#preparazione-e-conferma-grpc)
 
 Il meccanismo di serializzazione approvato è un blocco sulla riga del portafoglio in PostgreSQL. [Scelta di persistenza](tecnologie-dati.md)
 
 ## Duplicati inviati dal client
 
-Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile. In caso di esito incerto, il reinvio può chiedere un nuovo tentativo di applicazione con lo stesso ID, prezzo e data già registrati. La consultazione per ID è di sola lettura. [Decisione sulla quotazione nei retry](comunicazioni.md#contratto-grpc-confermato)
+Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile, compreso `FAILED`. Un blocco sulla riga dell'ordine impedisce ai reinvii concorrenti di prendere decisioni di preparazione diverse. Gli ordini in attesa di un prezzo e quelli già in conferma riprendono automaticamente. La consultazione per ID è di sola lettura. [Contratto degli ordini](../progettazione/contratti-ordini.md)
 
 Provare un reinvio con gli stessi dati e un riuso dell'ID con dati diversi. Verificare il conflitto nel secondo caso e un solo effetto sul portafoglio nel primo.
 
@@ -73,4 +73,4 @@ Gli invarianti si verificano sullo stato confermato in `portfolio`. Il [PDF uffi
 | **Una sola applicazione per ordine** | `portfolio` conserva un esito per UUID. Registra l'esito e l'eventuale aggiornamento di saldo e posizioni nella stessa transazione. Un duplicato con gli stessi dati riceve l'esito registrato. | Inviare lo stesso ordine più volte, anche in parallelo. Simulare anche una risposta gRPC persa dopo il salvataggio. Verificare un solo aggiornamento e lo stesso esito. |
 | **Conservazione del cash** | Il saldo iniziale di 10.000 USD viene assegnato una sola volta all'apertura. Un acquisto eseguito sottrae `quantità × prezzo`, una vendita eseguita lo aggiunge. I rifiuti e i reinvii di ordini già eseguiti hanno effetto monetario zero. | Comprare 2 azioni a 100 USD, venderne 1 a 120 USD e reinviare l'acquisto. Verificare `10.000 − 200 + 120 = 9.920 USD`, un'azione residua e lo stesso saldo se si ripete l'apertura del portafoglio. |
 
-`orders` registra `NO_PRICE` prima di inviare l'ordine a `portfolio` quando manca una quotazione salvata. `portfolio` usa `INSUFFICIENT_CASH` o `INSUFFICIENT_QUANTITY` quando il controllo sotto blocco fallisce. Per ciascuno di questi rifiuti, verificare saldo e posizioni prima e dopo la richiesta.
+Quando una raccolta fallita lascia temporaneamente assente la chiusura attesa, l'ordine resta `PENDING` e il portafoglio non cambia. `portfolio` usa `INSUFFICIENT_CASH` o `INSUFFICIENT_QUANTITY` se il controllo sotto blocco fallisce alla conferma. Verificare saldo e posizioni anche per gli ordini `PENDING` e `FAILED`.

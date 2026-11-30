@@ -1,6 +1,7 @@
 """HTTP integration tests against Compose and the deterministic provider fixture."""
 
 import os
+import subprocess
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic, sleep
@@ -11,6 +12,7 @@ from test_first_increment import PORTFOLIO_URL, USERS_URL, call
 ORDERS = os.getenv("ORDERS_TEST_URL", "http://127.0.0.1:8003")
 MARKET = os.getenv("MARKET_TEST_URL", "http://127.0.0.1:8004")
 PROVIDER = os.getenv("PROVIDER_TEST_URL", "http://127.0.0.1:8005")
+TEST_PROJECT = os.getenv("TEST_COMPOSE_PROJECT")
 
 
 def eventually(operation, condition, timeout=15):
@@ -111,9 +113,96 @@ class TradingTest(unittest.TestCase):
         self.assertEqual(watchlist["items"], [
             {"symbol": symbol, "has_history": False, "collection_status": "FAILED"},
         ])
-        status, result = self.post_order(self.order(user, symbol, "BUY", 1))
-        self.assertEqual((status, result["status"], result["reason"]), (201, "REJECTED", "NO_PRICE"))
+        order = self.order(user, symbol, "BUY", 1)
+        status, result = self.post_order(order)
+        self.assertEqual((status, result["status"], result["reason"]), (202, "PENDING", "PRICE_PENDING"))
+        self.assertIn("pending_price_date", result)
+        self.assertNotIn("price", result)
+        self.assertEqual(self.post_order(order), (202, result))
+        self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 1}))
         self.assert_wallet(user, "10000.00", {})
+
+    @unittest.skipUnless(TEST_PROJECT, "Set TEST_COMPOSE_PROJECT to the isolated Compose test project")
+    def test_pending_waits_for_exact_session_and_resumes_without_client(self):
+        def collect_on(symbol, step):
+            # Exercise the actual collector for another trading day without changing the system clock.
+            subprocess.run(
+                ["docker", "compose", "-p", TEST_PROJECT, "exec", "-T", "market-data",
+                 "python", "-", symbol, step],
+                input="""import os
+import sys
+from datetime import UTC, datetime, time
+import httpx
+from app.collection import CALENDAR, collect, expected_session
+
+symbol, step = sys.argv[1:]
+target = expected_session(datetime.now(UTC))
+publication = CALENDAR.next_session(target.isoformat())
+if step == "prior":
+    day = CALENDAR.previous_session(publication).date()
+    target = CALENDAR.previous_session(target.isoformat()).date()
+else:
+    day = CALENDAR.next_session(publication).date()
+with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
+    collect(provider, os.environ["TWELVE_DATA_API_KEY"], symbol,
+            datetime.combine(day, time(12), UTC), refresh=True, price_date=target)
+""",
+                text=True, check=True, timeout=15,
+            )
+
+        user = self.register()
+        symbol = f"LATE{uuid4().hex[:8].upper()}"
+        collect_on(symbol, "prior")
+        _, previous = call("GET", f"{MARKET}/quotes/{symbol}/latest")
+        self.assertTrue(previous["stale"])
+        provider_state = f"{PROVIDER}/unavailable/{symbol}"
+        self.assertEqual(call("PUT", provider_state)[0], 200)
+        order = self.order(user, symbol, "BUY", 1)
+        url = f"{ORDERS}/orders/{order['order_id']}"
+        status, pending = self.post_order(order)
+        self.assertEqual((status, pending["status"]), (202, "PENDING"))
+        self.assertGreater(pending["pending_price_date"], previous["price_date"])
+        self.assert_wallet(user, "10000.00", {})
+
+        self.assertEqual(call("DELETE", provider_state)[0], 200)
+        self.assertEqual(self.post_order(order), (202, pending))
+        self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 2}))
+        collect_on(symbol, "next")
+        status, result = eventually(lambda: call("GET", url), lambda reply: reply[1]["status"] == "EXECUTED")
+        self.assertEqual((status, result["status"], result["price_date"]),
+                         (200, "EXECUTED", pending["pending_price_date"]))
+        self.assert_wallet(user, "9900.00", {symbol: 1})
+
+    def test_two_lost_preparation_responses_fail_without_debit(self):
+        user = self.register()
+        symbol = f"PREPFAIL{uuid4().hex[:8].upper()}"
+        order = self.order(user, symbol, "BUY", 2)
+        status, result = self.post_order(order)
+        self.assertEqual((status, result["status"], result["reason"]), (201, "FAILED", "PORTFOLIO_NO_RESPONSE"))
+        self.assertEqual(self.post_order(order), (200, result))
+        self.assertEqual(call("GET", f"{ORDERS}/orders/{order['order_id']}"), (200, result))
+        self.assert_wallet(user, "10000.00", {})
+
+    def test_one_lost_preparation_response_retries_and_executes_once(self):
+        user = self.register()
+        symbol = f"PREPRETRY{uuid4().hex[:8].upper()}"
+        order = self.order(user, symbol, "BUY", 2)
+        status, result = self.post_order(order)
+        self.assertEqual((status, result["status"]), (201, "EXECUTED"))
+        self.assertEqual(self.post_order(order), (200, result))
+        self.assert_wallet(user, "9800.00", {symbol: 2})
+
+    def test_lost_commit_response_recovers_without_second_debit(self):
+        user = self.register()
+        symbol = f"COMMITRETRY{uuid4().hex[:8].upper()}"
+        order = self.order(user, symbol, "BUY", 2)
+        status, result = self.post_order(order)
+        self.assertIn((status, result["status"]), {(202, "COMMITTING"), (201, "EXECUTED")})
+        url = f"{ORDERS}/orders/{order['order_id']}"
+        _, final = eventually(lambda: call("GET", url), lambda reply: reply[1]["status"] == "EXECUTED")
+        self.assertEqual(final["status"], "EXECUTED")
+        self.assertEqual(self.post_order(order), (200, final))
+        self.assert_wallet(user, "9800.00", {symbol: 2})
 
     def test_same_new_order_in_parallel_changes_balance_once(self):
         user = self.register()

@@ -2,6 +2,7 @@ syntax = "proto3";
 package papertrading;
 
 service PortfolioService {
+  rpc PrepareOrder (ApplyOrderRequest) returns (ApplyOrderResponse);
   rpc ApplyOrder (ApplyOrderRequest) returns (ApplyOrderResponse);
 }
 
@@ -14,6 +15,7 @@ enum Status {
   STATUS_UNSPECIFIED = 0;
   EXECUTED = 1;
   REJECTED = 2;
+  PREPARED = 3;
 }
 enum Reason {
   REASON_UNSPECIFIED = 0;

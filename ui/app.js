@@ -3,10 +3,13 @@
 const $ = (id) => document.getElementById(id);
 const accountKey = "paper-trading.account";
 const ordersKey = "paper-trading.pending";
-const finalStatus = new Set(["EXECUTED", "REJECTED"]);
+const finalStatus = new Set(["EXECUTED", "REJECTED", "FAILED"]);
+const automaticStatus = new Set(["IN_PROGRESS", "PENDING", "COMMITTING", "RECOVERING"]);
 const orderLabels = {
   EXECUTED: ["Eseguito", "good"], REJECTED: ["Rifiutato", "bad"],
-  IN_PROGRESS: ["In corso", "wait"], UNCERTAIN: ["Esito incerto", "wait"],
+  IN_PROGRESS: ["In corso", "wait"], PENDING: ["In attesa della quotazione", "wait"],
+  COMMITTING: ["In conferma", "wait"], RECOVERING: ["In recupero", "wait"],
+  FAILED: ["Fallito", "bad"],
   NOT_CONFIRMED: ["Invio da confermare", "wait"],
 };
 const collectionLabels = {
@@ -16,6 +19,8 @@ const collectionLabels = {
 };
 const reasons = {
   NO_PRICE: "Nessuna chiusura disponibile per il titolo.",
+  PRICE_PENDING: "Ordine in attesa della chiusura della seduta.",
+  PORTFOLIO_NO_RESPONSE: "Portafoglio irraggiungibile durante la preparazione. L’ordine non è stato applicato.",
   INSUFFICIENT_CASH: "Saldo insufficiente.",
   INSUFFICIENT_QUANTITY: "Quantità posseduta insufficiente.",
   PORTFOLIO_NOT_FOUND: "Portafoglio non trovato.",
@@ -201,7 +206,10 @@ function renderOrders() {
     const price = order.price == null ? "—" : [
       make("span", cash(order.price), "numeric"), make("small", date(order.price_date), "note numeric"),
     ];
-    const retry = finalStatus.has(order.status) ? "" : button("Riprova", "secondary", (event) => {
+    if (order.pending_price_date) {
+      status.push(make("small", `Seduta attesa · ${date(order.pending_price_date)}`, "note numeric"));
+    }
+    const retry = finalStatus.has(order.status) || automaticStatus.has(order.status) ? "" : button("Riprova", "secondary", (event) => {
       const trigger = event.currentTarget;
       trigger.disabled = true;
       sendOrder(order).finally(() => { trigger.disabled = false; });
@@ -392,6 +400,12 @@ async function sendOrder(order) {
       message("order-message", `Ordine eseguito a ${cash(result.price)} · ${date(result.price_date)}.`);
     } else if (result.status === "REJECTED") {
       message("order-message", reasons[result.reason] ?? "Ordine rifiutato.", true);
+    } else if (result.status === "FAILED") {
+      message("order-message", reasons[result.reason] ?? "Ordine fallito.", true);
+    } else if (result.status === "PENDING") {
+      message("order-message", "Ordine in attesa. Riprenderà quando sarà disponibile la chiusura prevista.");
+    } else if (automaticStatus.has(result.status)) {
+      message("order-message", "Il sistema sta completando l’ordine automaticamente.");
     } else {
       message("order-message", "Esito in attesa. Usa Riprova nella lista per reinviare lo stesso ordine.");
     }
@@ -414,7 +428,8 @@ async function sendOrder(order) {
 if (account) switchView(account, false);
 
 setInterval(() => {
-  if (account && !document.hidden && watchlist?.some((item) => ["PENDING", "DEFERRED"].includes(item.collection_status))) {
+  if (account && !document.hidden && (orders.some((order) => automaticStatus.has(order.status)) ||
+      watchlist?.some((item) => ["PENDING", "DEFERRED"].includes(item.collection_status)))) {
     refresh();
   }
 }, 8000);

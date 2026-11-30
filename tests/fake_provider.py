@@ -21,6 +21,10 @@ class Provider(BaseHTTPRequestHandler):
         unavailable.add(self.path.split("/")[-1])
         self.json({})
 
+    def do_DELETE(self):
+        unavailable.discard(self.path.split("/")[-1])
+        self.json({})
+
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path.startswith("/calls/"):
@@ -39,8 +43,11 @@ class Provider(BaseHTTPRequestHandler):
             self.json({"status": "error", "code": 503}, 503)
             return
         start, end = (date.fromisoformat(params[key][0]) for key in ("start_date", "end_date"))
+        if start >= end:
+            self.json({"status": "error", "code": 400}, 400)
+            return
         values = []
-        while start <= end:
+        while start < end:
             if start.weekday() < 5:
                 values.append({
                     "datetime": start.isoformat(), "open": "98.00", "high": "105.00",

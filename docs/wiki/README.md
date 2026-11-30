@@ -19,6 +19,8 @@ Questa wiki è distribuita in pagine Markdown piccole e versionate insieme al co
 
 ## Decisioni
 
+I chiarimenti del docente riportati il 30 novembre 2026 sono registrati in [quotazione e ordini in attesa](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine) e [preparazione e conferma gRPC](decisioni/comunicazioni.md#preparazione-e-conferma-grpc).
+
 Il [registro](../decisioni.md) indica lo stato di ogni tema. Le pagine tematiche sono in [`decisioni/`](decisioni/README.md) e seguono un [modello comune](decisioni/modello.md). **Una pagina “Da discutere” non autorizza l'implementazione di quella scelta.**
 
 ## Verifica e consegna

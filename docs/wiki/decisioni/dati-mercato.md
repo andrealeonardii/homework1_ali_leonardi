@@ -33,12 +33,18 @@ Un membro del gruppo ha approvato in conversazione il 28 novembre 2026 le API de
 
 ## Quotazione per un nuovo ordine
 
+**Chiarimento del docente riportato dal gruppo il 30 novembre 2026.** Se fallisce la raccolta della chiusura attesa, gli ordini che dipendono da quella quotazione restano `PENDING`. Alla successiva giornata di pubblicazione la raccolta riprova a ottenere la seduta mancante. Quando la chiusura è disponibile, `orders` applica automaticamente l'ordine a quel prezzo, con i normali controlli di saldo e quantità. Conserva la data attesa fin da quando l'ordine entra in attesa. Il client può vedere la chiusura precedente nella watchlist, con data e indicazione di prezzo datato.
+
+La decisione sostituisce il ripiego sul prezzo precedente. Quel ripiego dava una risposta immediata; l'attesa consente di usare la quotazione effettiva della seduta prevista. Il PDF prevede il rifiuto se non esiste alcun prezzo. Il chiarimento disciplina il caso in cui manca temporaneamente una chiusura per un problema di raccolta e l'ordine aspetta quel dato. [Contratto di recupero](../progettazione/contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine)
+
+### Storico della decisione del 28 novembre
+
 Il 28 novembre 2026 un membro del gruppo ha chiesto di tentare il recupero da Twelve Data al momento di un nuovo ordine quando manca l'ultima seduta attesa. `market-data` usa il nuovo dato se riesce a salvarlo e, in caso di errore, usa l'ultima chiusura disponibile con la sua data e un'indicazione che il prezzo è datato. Se manca qualsiasi quotazione, `orders` rifiuta l'ordine con `NO_PRICE`.
 
-La scelta offre la possibilità di recuperare un aggiornamento saltato prima di eseguire l'ordine. Usare subito la chiusura salvata era l'alternativa discussa, con il vantaggio di una risposta più rapida e senza consumo di crediti durante l'ordine. Il tentativo su richiesta rispetta la quota comune e il tempo della lettura del prezzo. Il gruppo sottoporrà al docente la regola di esecuzione con l'ultima chiusura disponibile dopo un recupero fallito. [Recupero all'inserimento dell'ordine](../progettazione/contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine)
+La scelta offriva la possibilità di recuperare un aggiornamento saltato prima di eseguire l'ordine. Usare subito la chiusura salvata era l'alternativa discussa, con il vantaggio di una risposta più rapida e senza consumo di crediti durante l'ordine. Il tentativo su richiesta rispettava la quota comune e il tempo della lettura del prezzo. Il gruppo aveva lasciato il ripiego sul prezzo precedente in attesa del chiarimento del docente.
 
-Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `orders` chiede il recupero aggiungendo `?refresh=true` a `GET /quotes/{symbol}/latest`. La consultazione ordinaria legge il dato salvato. L'alternativa era una rotta interna separata, che avrebbe distinto le due intenzioni nel percorso HTTP e richiesto un secondo contratto per la stessa quotazione. L'opzione approvata mantiene lo stesso formato di risposta per entrambe le chiamate.
+Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `orders` chiede il recupero aggiungendo `?refresh=true` a `GET /quotes/{symbol}/latest`. La consultazione ordinaria legge il dato salvato. L'alternativa era una rotta interna separata, che avrebbe distinto le due intenzioni nel percorso HTTP. Dal 30 novembre la modalità di recupero può restituire anche `202 PRICE_PENDING`.
 
 ## Conseguenze e verifica
 
-Provare due utenti che seguono lo stesso simbolo, una raccolta fallita o saltata e la ripresa con recupero delle sedute mancanti. Verificare il recupero all'inserimento dell'ordine e l'uso dell'ultima chiusura salvata se il tentativo fallisce. Verificare che la data della chiusura resti visibile, che le sedute risultino uniche per simbolo e data e che i tentativi rispettino le quote della chiave usata.
+Provare una raccolta fallita con e senza una chiusura precedente. Verificare che l'ordine resti `PENDING` senza modifiche al portafoglio, che i reinvii durante lo stesso giorno di pubblicazione non ripetano la chiamata al provider, e che la chiusura effettiva faccia ripartire l'ordine senza un nuovo invio del client. Provare due utenti sullo stesso simbolo e verificare l'unicità delle sedute e il rispetto delle quote della chiave.

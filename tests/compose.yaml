@@ -1,9 +1,26 @@
 services:
+  orders:
+    environment:
+      PENDING_ORDER_POLL_SECONDS: "0.5"
+      PORTFOLIO_GRPC_TARGET: test-grpc:50051
+    depends_on:
+      test-grpc:
+        condition: service_started
+  test-grpc:
+    build:
+      context: .
+      dockerfile: services/orders/Dockerfile
+    command: [python, /app/fixture.py]
+    volumes:
+      - ./tests/grpc_proxy.py:/app/fixture.py:ro
+    depends_on:
+      - portfolio
   market-data:
     environment:
       TWELVE_DATA_URL: http://test-provider:8005
       TWELVE_DATA_API_KEY: fixture-key
       COLLECTION_POLL_SECONDS: "0.5"
+      TWELVE_DATA_MINUTE_LIMIT: "120"
   test-provider:
     image: python:3.11-slim
     command: [python, /fixture.py]

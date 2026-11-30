@@ -2,14 +2,18 @@
 
 Il 28 novembre 2026 sono stati provati con Docker Compose i quattro servizi e i quattro PostgreSQL del commit `34a1131`. Sono passati i 10 test del repository e sei scenari aggiuntivi, tra cui la risposta gRPC persa dopo l'addebito, il riavvio di `orders`, la ripresa della cancellazione e il ripiego sul prezzo salvato. Le prove con Twelve Data reale hanno individuato due problemi di raccolta da risolvere prima della consegna. [Prove di integrazione](../../README.md#prove-di-integrazione)
 
-## Correzioni da fare
+## Correzioni completate il 30 novembre 2026
+
+Dopo i chiarimenti riportati dal gruppo, sono passati 14 test con Compose. La prova sul recupero simula la successiva giornata di pubblicazione e verifica che l'ordine resti fermo anche se esiste una chiusura precedente. Le prove gRPC perdono le risposte dopo che `portfolio` ha elaborato le richieste. Due risposte di preparazione perse producono `FAILED` senza addebito. Una conferma persa viene recuperata con un solo addebito. Una prova aggiuntiva sul riavvio ha recuperato un ordine in `COMMITTING` e un vecchio ordine in `UNCERTAIN` senza ripetere gli addebiti. [Test di integrazione](../../tests/test_trading.py)
 
 ### Intervallo inviato a Twelve Data
 
 Nelle richieste giornaliere provate, Twelve Data tratta `end_date` come limite esclusivo. La richiesta di AAPL dal 20 al 25 novembre 2026 ha restituito le sedute fino al 24. Con il 26 come data finale ha incluso la chiusura del 25. Una richiesta con inizio e fine entrambi al 27 novembre ha restituito `400`. Il problema interessa sia la raccolta giornaliera, che può salvare un intervallo incompleto e marcarlo `FAILED`, sia il recupero di una singola seduta durante un ordine. [Adattatore Twelve Data](../../services/market-data/app/collection.py#L79) · [Documentazione sulle date](https://support.twelvedata.com/en/articles/5214728-getting-historical-data)
 
-- [ ] Adattare l'intervallo al limite esclusivo di Twelve Data, mantenendo l'ultimo giorno incluso nel filtro interno. Verificare l'intervallo di una sola seduta e quello di più sedute.
-- [ ] Far rispettare lo stesso limite al provider simulato, che oggi include `end_date`, e aggiungere la prova di regressione per il recupero della chiusura attesa. [Provider simulato](../../tests/fake_provider.py#L41)
+- [x] Inviare il giorno successivo come limite esclusivo. Usando l'adattatore con la chiave demo di Twelve Data, AAPL ha restituito la singola seduta del 13 ottobre 2025 e tutte le sedute dal 13 al 15 ottobre 2025.
+- [x] Applicare lo stesso limite nel provider simulato e verificare il recupero della singola chiusura. [Provider simulato](../../tests/fake_provider.py)
+
+## Correzioni da fare
 
 ### Copertura di uno storico parziale
 
@@ -32,13 +36,11 @@ Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto ri
 
 ### Integrazione e frequenza di raccolta con Twelve Data
 
-- [ ] Rendere operativa la raccolta con una chiave Twelve Data del gruppo. Dopo le correzioni, provare il recupero dello storico, la lettura della singola seduta durante un ordine e il ripiego sul prezzo salvato. Verificare che i dati reali siano salvati e che l'ordine mostri il prezzo e la data effettivamente usati.
-- [ ] Rivedere come e ogni quanto vengono richiesti i dati. Definire frequenza e orario della raccolta periodica, quando recuperare lo storico e quando tentare un aggiornamento al momento dell'ordine. Valutare disponibilità delle chiusure, sedute di borsa e quota condivisa tra questi flussi. [Decisione sui dati di mercato](decisioni/dati-mercato.md)
+- [ ] Provare lo stack con la chiave Twelve Data del gruppo. Controllare il salvataggio dello storico, l'attesa durante un fallimento di raccolta e il recupero della seduta alla pubblicazione successiva, nel rispetto della quota condivisa. [Decisione sui dati di mercato](decisioni/dati-mercato.md)
 - [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
 
 ## Verifiche per la consegna
 
-- [ ] Chiedere al docente se è ammesso eseguire un nuovo ordine con l'ultima chiusura salvata, esponendone la data, quando fallisce il recupero di quella più recente. [Decisione sulla quotazione](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine)
-- [ ] Inserire nella relazione i risultati delle prove sui guasti dopo le correzioni. La versione verificata copre i quattro punti richiesti e occupa due pagine nella stampa A4 a 11 pt. [Relazione](../../REPORT.md)
+- [x] Registrare i due chiarimenti riferiti dal gruppo e inserire nella relazione i risultati delle prove sui guasti. La stampa A4 a 11 pt occupa due pagine. [Quotazione](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine) · [Preparazione e conferma](decisioni/comunicazioni.md#preparazione-e-conferma-grpc) · [Relazione](../../REPORT.md)
 - [ ] Aggiornare il diagramma di architettura, che indica ancora l'apertura del portafoglio e la cancellazione a cascata come flussi da dettagliare. Aggiornare anche l'anteprima collegata al README. [Schema modificabile](../diagrammi/architettura.drawio) · [Anteprima](../diagrammi/architettura.png)
 - [ ] Creare e pubblicare il tag `hw1` sul commit verificato dal gruppo. Il tag risulta assente su GitHub al momento della verifica. [Requisiti di consegna](consegna.md)

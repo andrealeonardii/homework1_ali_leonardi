@@ -14,7 +14,13 @@ from app.db import AppliedOrder, Portfolio, Position, controls, engine
 
 
 class PortfolioService(rpc.PortfolioServiceServicer):
+    def PrepareOrder(self, request, context):
+        return self.process(request, context, apply=False)
+
     def ApplyOrder(self, request, context):
+        return self.process(request, context, apply=True)
+
+    def process(self, request, context, *, apply):
         try:
             order_id = UUID(request.order_id)
             user_id = UUID(request.user_id)
@@ -35,17 +41,17 @@ class PortfolioService(rpc.PortfolioServiceServicer):
         with Session(engine) as session, session.begin():
             if user_deleted(session, controls, user_id):
                 context.abort(grpc.StatusCode.FAILED_PRECONDITION, "USER_WRITE_BLOCKED")
-            # Reserve this UUID even if another request uses it with another user.
-            added = session.scalar(
-                insert(AppliedOrder).values(order_id=order_id, **fields)
-                .on_conflict_do_nothing(index_elements=[AppliedOrder.order_id])
-                .returning(AppliedOrder.order_id)
-            )
-            order = session.get(AppliedOrder, order_id)
-            if added is None:
-                if any(getattr(order, key) != value for key, value in fields.items()):
-                    context.abort(grpc.StatusCode.ALREADY_EXISTS, "ORDER_ID_CONFLICT")
-            else:
+            if not apply:
+                session.execute(
+                    insert(AppliedOrder).values(order_id=order_id, status=pb.PREPARED, **fields)
+                    .on_conflict_do_nothing(index_elements=[AppliedOrder.order_id])
+                )
+            order = session.get(AppliedOrder, order_id, with_for_update=True)
+            if order is None:
+                context.abort(grpc.StatusCode.NOT_FOUND, "ORDER_NOT_PREPARED")
+            if any(getattr(order, key) != value for key, value in fields.items()):
+                context.abort(grpc.StatusCode.ALREADY_EXISTS, "ORDER_ID_CONFLICT")
+            if apply and order.status == pb.PREPARED:
                 self.apply(session, order)
             result = pb.ApplyOrderResponse(order_id=str(order_id), status=order.status, reason=order.reason)
         return result

@@ -20,12 +20,13 @@ from sqlalchemy.dialects.postgresql import insert
 
 import portfolio_pb2 as pb
 from portfolio_pb2_grpc import PortfolioServiceStub
-from app.db import Base, Order, controls, engine, transaction
+from app.db import Order, controls, engine, initialize_database, transaction
 from common.local import check_user, error, symbol_code, user_deleted
 
 CALL_TIMEOUT = float(os.environ.get("ORDER_CALL_TIMEOUT_SECONDS", "1"))
 ORDER_TIMEOUT = float(os.environ.get("ORDER_TIMEOUT_SECONDS", "5"))
-FINAL = {"EXECUTED", "REJECTED"}
+PENDING_POLL = float(os.environ.get("PENDING_ORDER_POLL_SECONDS", "5"))
+FINAL = {"EXECUTED", "REJECTED", "FAILED"}
 LOG = logging.getLogger("uvicorn.error")
 
 
@@ -43,9 +44,10 @@ class OrderInput(BaseModel):
 
 
 class OrderInfo(OrderInput):
-    status: str
+    status: Literal["IN_PROGRESS", "PENDING", "COMMITTING", "RECOVERING", "EXECUTED", "REJECTED", "FAILED"]
     price: Decimal | None
     price_date: date | None
+    pending_price_date: date | None
     reason: str | None
 
 
@@ -83,11 +85,20 @@ def change_order(order, apply_change):
 
 
 def store_quote(current, price, price_date):
-    if current.price is None:
-        if price is None:
-            current.status, current.reason = "REJECTED", "NO_PRICE"
-        else:
-            current.price, current.price_date = price, price_date
+    if current.price is not None:
+        return
+    if current.pending_price_date is not None and price_date not in (None, current.pending_price_date):
+        return
+    if price is not None:
+        current.price, current.price_date = price, price_date
+        current.pending_price_date = None
+        current.status, current.reason = "IN_PROGRESS", None
+    elif price_date is not None:
+        current.pending_price_date = price_date
+        current.status, current.reason = "PENDING", "PRICE_PENDING"
+    else:
+        current.pending_price_date = None
+        current.status, current.reason = "REJECTED", "NO_PRICE"
 
 
 def store_outcome(current, status, reason=None):
@@ -98,53 +109,103 @@ def time_left(deadline):
     return max(0, min(CALL_TIMEOUT, deadline - monotonic()))
 
 
-def quote(symbol, deadline):
+def quote(symbol, deadline, pending_price_date=None):
     timeout = time_left(deadline)
     if not timeout:
         raise httpx.TimeoutException("Order time budget exhausted")
-    reply = app.state.market.get(f"/quotes/{symbol}/latest", params={"refresh": "true"}, timeout=timeout)
-    if reply.status_code == 404:
+    params = {"refresh": "true"}
+    if pending_price_date is not None:
+        params["price_date"] = pending_price_date.isoformat()
+    reply = app.state.market.get(f"/quotes/{symbol}/latest", params=params, timeout=timeout)
+    if reply.status_code == 404 and reply.json().get("reason") == "NO_PRICE":
         return None, None
     reply.raise_for_status()
     payload = reply.json()
+    price_date = date.fromisoformat(payload["price_date"])
+    if pending_price_date is not None and price_date != pending_price_date:
+        raise ValueError("Quote returned for an unexpected session")
+    if reply.status_code == 202:
+        return None, price_date
     price = Decimal(payload["close"])
     if not price.is_finite() or price <= 0:
         raise ValueError("Invalid market price")
-    return price, date.fromisoformat(payload["price_date"])
+    return price, price_date
 
 
-def apply_remote(order, deadline):
-    request = pb.ApplyOrderRequest(
+def grpc_request(order):
+    return pb.ApplyOrderRequest(
         order_id=str(order.order_id), user_id=str(order.user_id), symbol=order.symbol,
         side=pb.Side.Value(order.side), quantity=order.quantity,
         price=format(order.price, "f"), price_date=order.price_date.isoformat(),
     )
-    for attempt in range(2):
-        timeout = time_left(deadline)
-        if not timeout:
-            break
-        try:
-            result = app.state.portfolio.ApplyOrder(request, timeout=timeout)
-        except grpc.RpcError as exc:
-            code = exc.code()
-            if code == grpc.StatusCode.DEADLINE_EXCEEDED and attempt == 0:
-                LOG.info("Order %s deadline elapsed, retrying with persisted quote", order.order_id)
-                continue
-            if code in (grpc.StatusCode.INVALID_ARGUMENT, grpc.StatusCode.ALREADY_EXISTS):
+
+
+def call_portfolio(rpc, order, deadline):
+    timeout = time_left(deadline)
+    if not timeout:
+        return None
+    try:
+        return rpc(grpc_request(order), timeout=timeout)
+    except grpc.RpcError as exc:
+        code = exc.code()
+        if code in (grpc.StatusCode.INVALID_ARGUMENT, grpc.StatusCode.ALREADY_EXISTS, grpc.StatusCode.NOT_FOUND):
+            return error(502, "PORTFOLIO_CONTRACT_ERROR")
+        if code == grpc.StatusCode.FAILED_PRECONDITION:
+            raise WriteBlocked
+        LOG.warning("Order %s: portfolio returned %s", order.order_id, code)
+        return None
+
+
+def save_portfolio_result(order, result):
+    if result.order_id != str(order.order_id):
+        return error(502, "PORTFOLIO_CONTRACT_ERROR")
+    if result.status == pb.EXECUTED:
+        store_outcome(order, "EXECUTED")
+    elif result.status == pb.REJECTED and result.reason in (
+        pb.INSUFFICIENT_CASH, pb.INSUFFICIENT_QUANTITY, pb.PORTFOLIO_NOT_FOUND
+    ):
+        store_outcome(order, "REJECTED", pb.Reason.Name(result.reason))
+    else:
+        return error(502, "PORTFOLIO_CONTRACT_ERROR")
+    return order
+
+
+def decide_order(order, deadline):
+    # Serialize the preparation and the decision for one UUID, including concurrent HTTP requests.
+    with transaction() as session, session.begin():
+        current = session.get(Order, order.order_id, with_for_update=True)
+        if current is None:
+            raise WriteBlocked
+        if current.status not in ("IN_PROGRESS", "RECOVERING") or not time_left(deadline):
+            return current
+        for _ in range(2):
+            result = call_portfolio(app.state.portfolio.PrepareOrder, current, deadline)
+            if isinstance(result, JSONResponse):
+                return result
+            if result is not None:
+                if result.order_id == str(current.order_id) and result.status == pb.PREPARED:
+                    store_outcome(current, "COMMITTING")
+                    return current
+                # Orders written by the previous version may already have a cached outcome.
+                if current.status == "RECOVERING":
+                    return save_portfolio_result(current, result)
                 return error(502, "PORTFOLIO_CONTRACT_ERROR")
-            if code == grpc.StatusCode.FAILED_PRECONDITION:
-                raise WriteBlocked
-            LOG.warning("Order %s: portfolio returned %s", order.order_id, code)
-            break
-        if result.status not in (pb.EXECUTED, pb.REJECTED) or result.order_id != str(order.order_id):
-            return error(502, "PORTFOLIO_CONTRACT_ERROR")
-        reason = pb.Reason.Name(result.reason) if result.status == pb.REJECTED and result.reason in (
-            pb.INSUFFICIENT_CASH, pb.INSUFFICIENT_QUANTITY, pb.PORTFOLIO_NOT_FOUND
-        ) else None
-        if result.status == pb.REJECTED and reason is None:
-            return error(502, "PORTFOLIO_CONTRACT_ERROR")
-        return change_order(order, lambda current: store_outcome(current, pb.Status.Name(result.status), reason))
-    return change_order(order, lambda current: store_outcome(current, "UNCERTAIN"))
+        if current.status == "IN_PROGRESS":
+            store_outcome(current, "FAILED", "PORTFOLIO_NO_RESPONSE")
+        return current
+
+
+def confirm_order(order, deadline):
+    result = call_portfolio(app.state.portfolio.ApplyOrder, order, deadline)
+    if result is None or isinstance(result, JSONResponse):
+        return order if result is None else result
+    with transaction() as session, session.begin():
+        if user_deleted(session, controls, order.user_id):
+            raise WriteBlocked
+        current = session.get(Order, order.order_id, with_for_update=True)
+        if current is None:
+            raise WriteBlocked
+        return save_portfolio_result(current, result) if current.status == "COMMITTING" else current
 
 
 def process_order(order, deadline):
@@ -152,30 +213,29 @@ def process_order(order, deadline):
         return order
     if order.price is None:
         try:
-            price, price_date = quote(order.symbol, deadline)
+            price, price_date = quote(order.symbol, deadline, order.pending_price_date)
         except (httpx.HTTPError, KeyError, ValueError, InvalidOperation):
             LOG.warning("Order %s: quote unavailable", order.order_id)
             return error(503, "DEPENDENCY_UNAVAILABLE")
         order = change_order(order, lambda current: store_quote(current, price, price_date))
-    if order.status in FINAL:
+    if order.status in FINAL or order.price is None:
         return order
-    order = change_order(order, lambda current: store_outcome(current, "IN_PROGRESS"))
-    if order.status in FINAL:
-        return order
-    return apply_remote(order, deadline)
+    decision = decide_order(order, deadline) if order.status in ("IN_PROGRESS", "RECOVERING") else order
+    if isinstance(decision, JSONResponse) or decision.status != "COMMITTING":
+        return decision
+    return confirm_order(decision, deadline)
 
 
-def recover(stop):
+def resume(stop, status):
     with transaction() as session:
-        ids = list(session.scalars(select(Order.order_id).where(Order.status == "IN_PROGRESS")))
+        ids = list(session.scalars(select(Order.order_id).where(Order.status == status)))
     for order_id in ids:
         if stop.is_set():
             return
         order = lookup(order_id)
-        if order is None or order.status != "IN_PROGRESS":
+        if order is None or order.status != status:
             continue
         try:
-            LOG.info("Resuming order %s after startup", order_id)
             process_order(order, monotonic() + ORDER_TIMEOUT)
         except WriteBlocked:
             continue
@@ -183,9 +243,19 @@ def recover(stop):
             LOG.exception("Recovery failed for order %s", order_id)
 
 
+def recover(stop):
+    while not stop.is_set():
+        for status in ("COMMITTING", "RECOVERING", "PENDING", "IN_PROGRESS"):
+            try:
+                resume(stop, status)
+            except Exception:
+                LOG.exception("Order recovery interrupted for %s", status)
+        stop.wait(PENDING_POLL)
+
+
 @asynccontextmanager
 async def lifespan(app):
-    Base.metadata.create_all(engine)
+    initialize_database()
     with (
         httpx.Client(base_url=os.environ["USERS_URL"]) as users,
         httpx.Client(base_url=os.environ["MARKET_DATA_URL"]) as market,
