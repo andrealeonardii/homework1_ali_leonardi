@@ -8,13 +8,13 @@ Ogni servizio Python usa FastAPI, SQLAlchemy e un PostgreSQL dedicato. Compose a
 
 ## Chiamate remote e fallimenti
 
-Il client registra l'email con `POST /users`. L'utente viene salvato prima del `PUT` idempotente verso `portfolio`, che verifica l'UUID in `users` e crea un portafoglio con 10.000 USD una sola volta. Se il `PUT` non è confermato, il client riceve `503` e può reinviare la stessa email. L'unicità dell'email conserva lo stesso UUID. La conferma persistita consente di rispondere ai successivi reinvii con il risultato già acquisito. Una ripresa in background avrebbe richiesto un processo e uno stato da esporre al client.
+Il client registra nome, cognome, email e password con `POST /users`. `users` salva il profilo e l'hash della password prima del `PUT` idempotente verso `portfolio`, che apre il portafoglio da 10.000 USD una sola volta. Dopo un `503` il reinvio degli stessi dati riprende una registrazione incompleta con lo stesso UUID. Le email già registrate sono rifiutate. `users` gestisce le sessioni per l'accesso e il logout dalla demo.
 
 Per inserire un ordine il client genera un UUID. `orders` verifica l'utente e fissa prezzo e data. Il flusso diretto usa HTTP/JSON e due chiamate gRPC verso `portfolio`. `PrepareOrder` memorizza l'ordine senza movimentare il conto. Dopo un tentativo senza risposta, `orders` riprova una volta entro il budget residuo (1 s per chiamata e 5 s per il flusso remoto). Se anche il retry è senza risposta, registra `FAILED`. Ricevuta la preparazione, salva la decisione `COMMITTING` prima di inviare `ApplyOrder`. La conferma usa gli stessi UUID, prezzo e data. Se si perde la risposta, `orders` ripete la conferma automaticamente, anche dopo il riavvio. Il client segue lo stato con un `GET` di sola lettura.
 
 Una chiamata unica con verifica successiva avrebbe evitato la preparazione, ma avrebbe potuto risultare eseguita anche dopo due timeout. La preparazione aggiunge una chiamata e consente un fallimento definitivo senza addebito. La transazione di applicazione è in PostgreSQL su `portfolio`. La decisione persistita in `orders` consente di completare la stessa operazione logica fra i servizi.
 
-La cancellazione salva `DELETING` e procede in ordine su portafoglio, ordini e watchlist. Ogni passo confermato viene salvato. Un passo interrotto lascia `202` e il reinvio di `DELETE` riparte dal primo passo da confermare. I partecipanti impostano un marcatore locale per UUID nella stessa transazione della pulizia. Il marcatore blocca le scritture tardive anche dopo la rimozione dei dati. `users` conserva lo stato tecnico `DELETED` con l'UUID, mentre le sedute di mercato restano condivise.
+La cancellazione verifica la sessione del titolare, salva `DELETING` e procede su portafoglio, ordini e watchlist. Un passo interrotto lascia `202`. Il reinvio autenticato riparte dal primo passo da confermare. I marcatori locali bloccano le scritture tardive anche dopo la pulizia. Al completamento `users` revoca le sessioni e conserva lo stato tecnico `DELETED` con l'UUID. Le sedute di mercato restano condivise.
 
 ## Concorrenza e invarianti
 

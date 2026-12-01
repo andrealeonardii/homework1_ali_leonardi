@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 calls = Counter()
 unavailable = set()
+gaps = set()
 
 
 class Provider(BaseHTTPRequestHandler):
@@ -18,11 +19,19 @@ class Provider(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_PUT(self):
-        unavailable.add(self.path.split("/")[-1])
+        parts = self.path.split("/")
+        if parts[1] == "gap":
+            gaps.add((parts[2], date.fromisoformat(parts[3])))
+        else:
+            unavailable.add(parts[-1])
         self.json({})
 
     def do_DELETE(self):
-        unavailable.discard(self.path.split("/")[-1])
+        parts = self.path.split("/")
+        if parts[1] == "gap":
+            gaps.discard((parts[2], date.fromisoformat(parts[3])))
+        else:
+            unavailable.discard(parts[-1])
         self.json({})
 
     def do_GET(self):
@@ -48,7 +57,7 @@ class Provider(BaseHTTPRequestHandler):
             return
         values = []
         while start < end:
-            if start.weekday() < 5:
+            if start.weekday() < 5 and (symbol, start) not in gaps:
                 values.append({
                     "datetime": start.isoformat(), "open": "98.00", "high": "105.00",
                     "low": "96.00", "close": "100.00", "volume": "1000000",

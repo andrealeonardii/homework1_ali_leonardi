@@ -6,17 +6,17 @@
 
 | Chiamata su users | Risposta |
 | --- | --- |
-| `DELETE /users/{user_id}` | `204` a cancellazione completata, anche nei reinvii. `202` con `state: DELETING` e `Location: /users/{user_id}/deletion` se l'operazione è registrata e ci sono passi da completare. Un nuovo `DELETE` riprende l'operazione. |
+| `DELETE /users/{user_id}` | Richiede la sessione del titolare. `204` a cancellazione completata. `202` con `state: DELETING` e `Location: /users/{user_id}/deletion` se ci sono passi da completare. Un nuovo `DELETE` autenticato riprende l'operazione. |
 | `GET /users/{user_id}/deletion` | `200` con `user_id` e `state`, che vale `DELETING` o `DELETED`. La consultazione è di sola lettura. `404` se manca un'operazione registrata. |
 | `GET /users/{user_id}` | Durante la cancellazione risponde `409 USER_DELETION_IN_PROGRESS`. Dopo il completamento risponde `404 USER_NOT_FOUND`. |
 
-Il `DELETE` restituisce `404 USER_NOT_FOUND` per un UUID privo sia di utente sia di una cancellazione registrata. Quando `users` non riesce a registrare l'avvio a causa di un guasto temporaneo, restituisce `503`. [Semantica HTTP di DELETE](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.5)
+Una sessione mancante, scaduta o revocata riceve `401 LOGIN_REQUIRED`. Una sessione di un altro utente riceve `403 PROFILE_FORBIDDEN`. Se `users` non riesce a registrare l'avvio per un guasto temporaneo, restituisce `503`. Dopo un `202` la demo consente di riprendere con il pulsante dedicato. Dopo il completamento, lo stato `DELETED` resta consultabile anche se la risposta finale è andata persa. [Account e profilo](../decisioni/utenti.md#account-e-profilo)
 
 ## Coordinamento tra servizi
 
 1. `users` salva lo stato `DELETING` prima delle chiamate remote. Le nuove richieste che verificano l'utente ricevono il conflitto `USER_DELETION_IN_PROGRESS`.
 2. `users` invia i tre `DELETE` interni nell'ordine sotto e registra ogni passo concluso. Le chiamate hanno un timeout configurabile. Se una chiamata fallisce o perde la risposta, `users` risponde `202` e il successivo `DELETE` riprende dal primo passo privo di conferma. Ogni servizio ritorna `204` anche in caso di ripetizione del passo.
-3. Dopo i tre esiti positivi, `users` rimuove l'anagrafica e salva lo stato tecnico `DELETED` con il solo UUID. I passaggi di stato e le conferme dei passi sono persistenti e possono solo avanzare, anche se arrivano più `DELETE` concorrenti.
+3. Dopo i tre esiti positivi, `users` rimuove l'anagrafica, le credenziali e tutte le sessioni e salva lo stato tecnico `DELETED` con il solo UUID. I passaggi di stato e le conferme dei passi sono persistenti e possono solo avanzare, anche se arrivano più `DELETE` concorrenti.
 
 | Destinazione | Chiamata da users | Dati rimossi dal servizio |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ I marcatori locali rendono possibile respingere richieste tardive anche dopo ave
 
 ## Scenari da verificare
 
-- Una cancellazione completa restituisce `204`. Il reinvio restituisce `204` e le successive letture dei dati rimossi mostrano che sono assenti.
+- Una cancellazione completa restituisce `204`. La vecchia sessione è revocata e la consultazione dell'operazione mostra `DELETED`. Le successive letture dei dati rimossi mostrano che sono assenti.
 - Un servizio si interrompe a metà. `GET /users/{user_id}/deletion` mostra `DELETING`. Il reinvio riprende dopo l'ultimo passo confermato.
 - Un partecipante completa la pulizia e la risposta si perde. Ripetere il suo `DELETE` restituisce `204`. Lo stato di cancellazione prosegue fino a `DELETED`.
 - Un retry gRPC arriva dopo la pulizia del portafoglio. Verificare che nessun dato del portafoglio venga ricreato e che le sedute di mercato restino consultabili dagli altri utenti.

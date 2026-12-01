@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.collection import collect, exchange_day, expected_session, last_bar, worker
+from app.collection import collect, exchange_day, expected_session, last_bar, recheck_coverage, worker
 from app.db import Bar, Base, Collection, Followed, controls, engine, transaction
 from common.local import check_user, error, symbol_code, user_deleted
 
@@ -59,6 +59,7 @@ class AverageInfo(BaseModel):
 @asynccontextmanager
 async def lifespan(app):
     Base.metadata.create_all(engine)
+    recheck_coverage()
     with (
         httpx.Client(base_url=os.environ["USERS_URL"]) as users,
         httpx.Client(base_url=os.environ.get("TWELVE_DATA_URL", "https://api.twelvedata.com")) as provider,

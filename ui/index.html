@@ -25,14 +25,37 @@
         <p>Segui i titoli che ti interessano e prova a comprare e vendere con capitale simulato.</p>
       </div>
       <div class="card register-card">
-        <h2>Registrazione</h2>
-        <p>Usa la stessa email per ritrovare il tuo portafoglio su questo progetto.</p>
-        <form id="register-form">
-          <label for="email">Indirizzo email</label>
-          <input id="email" name="email" type="email" autocomplete="email" placeholder="nome@esempio.it" required maxlength="254">
-          <button id="register-submit" class="button primary" type="submit">Apri il portafoglio</button>
-        </form>
-        <p id="register-message" class="message" role="status"></p>
+        <div id="login-panel">
+          <h2>Accedi</h2>
+          <form id="login-form">
+            <label for="login-email">Indirizzo email</label>
+            <input id="login-email" name="email" type="email" autocomplete="username" required maxlength="254">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="128">
+            <button id="login-submit" class="button primary" type="submit">Accedi</button>
+          </form>
+          <p id="login-message" class="message" role="status"></p>
+          <button id="show-registration" class="button quiet" type="button">Crea un account</button>
+        </div>
+        <div id="signup-panel" hidden>
+          <h2>Registrazione</h2>
+          <form id="register-form">
+            <div class="name-fields">
+              <div><label for="first-name">Nome</label>
+                <input id="first-name" name="first_name" autocomplete="given-name" required maxlength="80"></div>
+              <div><label for="last-name">Cognome</label>
+                <input id="last-name" name="last_name" autocomplete="family-name" required maxlength="80"></div>
+            </div>
+            <label for="email">Indirizzo email</label>
+            <input id="email" name="email" type="email" autocomplete="email" required maxlength="254">
+            <label for="password">Password</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="password-hint">
+            <small id="password-hint" class="note">Almeno 8 caratteri.</small>
+            <button id="register-submit" class="button primary" type="submit">Registrati</button>
+          </form>
+          <p id="register-message" class="message" role="status"></p>
+          <button id="show-login" class="button quiet" type="button">Ho già un account</button>
+        </div>
       </div>
     </section>
     <section id="dashboard" hidden aria-labelledby="board-title">
@@ -43,10 +66,12 @@
         </div>
         <div class="account-actions">
           <button type="button" class="button secondary" id="refresh">Aggiorna</button>
-          <button type="button" class="button quiet" id="switch-account">Cambia account</button>
+          <button type="button" class="button quiet" id="logout">Esci</button>
+          <button type="button" class="button quiet danger" id="delete-account">Elimina profilo</button>
         </div>
       </div>
       <p id="dashboard-message" class="message" role="status"></p>
+      <div id="trading-content">
       <div class="top-grid">
         <article class="balance-card" aria-labelledby="balance-title">
           <h2 id="balance-title">Saldo disponibile</h2>
@@ -99,6 +124,7 @@
         <h2 id="orders-title">Ordini ed esiti</h2>
         <div id="orders" class="section-body"><p class="empty">Caricamento…</p></div>
       </article>
+      </div>
     </section>
     <noscript>Attiva JavaScript per usare il portafoglio dal browser.</noscript>
   </main>

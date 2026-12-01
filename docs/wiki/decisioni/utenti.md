@@ -4,7 +4,24 @@
 
 **Vincolo:** la piattaforma permette registrazione e cancellazione dell'utente. Il PDF chiede esplicitamente al gruppo di decidere e spiegare che cosa accade al portafoglio quando l'utente viene cancellato.
 
+## Account e profilo
+
+Il 1 dicembre 2026 il gruppo ha chiesto di aggiungere nome, cognome, email e password, accesso, logout e cancellazione del proprio profilo dalla demo. Anagrafica, hash della password e sessioni sono conservati nel PostgreSQL di `users`. Il browser usa un cookie di sessione `HttpOnly`, con scadenza dopo otto ore. Il logout revoca la sessione nel database.
+
+| Chiamata su users | Risposta |
+| --- | --- |
+| `POST /users` con `first_name`, `last_name`, `email`, `password` | `201` con profilo e portafoglio aperto. L'email è confrontata senza distinguere maiuscole e minuscole. Un duplicato restituisce `409 EMAIL_ALREADY_REGISTERED`. |
+| `POST /session` con `email` e `password` | `200` con profilo e cookie. Email sconosciuta o password errata restituiscono `401 INVALID_CREDENTIALS`. |
+| `GET /session` | `200` con il profilo della sessione corrente o `401 LOGIN_REQUIRED`. |
+| `DELETE /session` | `204` dopo la revoca della sessione e la rimozione del cookie. |
+
+Con `503` durante l'apertura del portafoglio, inviare di nuovo gli stessi dati e la stessa password per riprendere la registrazione ancora incompleta con lo stesso UUID. Se la prima risposta è andata persa dopo il completamento, un reinvio trova l'email già registrata e il nuovo account può accedere normalmente. Le righe create prima dell'introduzione della password conservano UUID, email e dati collegati. Non hanno credenziali valide per il nuovo login.
+
+Il server della demo controlla la sessione e la corrispondenza dell'UUID prima di inoltrare le richieste su portafoglio, watchlist e ordini. I servizi mantengono le API tecniche di trading su localhost. `users` verifica direttamente la sessione e il proprietario per la cancellazione del profilo.
+
 ## Apertura del portafoglio alla registrazione
+
+La gestione dei reinvii descritta qui risale al 28 novembre. Per i codici HTTP e le credenziali correnti vedere [Account e profilo](#account-e-profilo).
 
 Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `users` avvia automaticamente l'apertura del portafoglio durante la registrazione. `portfolio` mantiene la proprietà del saldo e apre un solo portafoglio per UUID con 10.000 USD, attraverso il `PUT` idempotente già approvato.
 

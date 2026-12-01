@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from time import monotonic, sleep
 from uuid import uuid4
 
-from test_first_increment import PORTFOLIO_URL, USERS_URL, call
+from test_first_increment import PASSWORD, PORTFOLIO_URL, USERS_URL, browser_session, call, registration
 
 ORDERS = os.getenv("ORDERS_TEST_URL", "http://127.0.0.1:8003")
 MARKET = os.getenv("MARKET_TEST_URL", "http://127.0.0.1:8004")
@@ -26,7 +26,7 @@ def eventually(operation, condition, timeout=15):
 
 class TradingTest(unittest.TestCase):
     def register(self):
-        status, user = call("POST", f"{USERS_URL}/users", {"email": f"{uuid4().hex}@example.org"})
+        status, user = call("POST", f"{USERS_URL}/users", registration())
         self.assertEqual(status, 201)
         return user["user_id"]
 
@@ -72,6 +72,67 @@ class TradingTest(unittest.TestCase):
         _, average = call("GET", f"{MARKET}/quotes/{symbol}/average?sessions=5")
         self.assertEqual((average["sessions_used"], average["average_close"]), (5, "100.00"))
         self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 1}))
+
+    @unittest.skipUnless(TEST_PROJECT, "Set TEST_COMPOSE_PROJECT to the isolated Compose test project")
+    def test_collection_recovers_an_intermediate_session(self):
+        subprocess.run(
+            ["docker", "compose", "-p", TEST_PROJECT, "exec", "-T", "market-data", "python", "-"],
+            input="""import os
+from datetime import UTC, datetime, time, timedelta
+from uuid import uuid4
+
+import httpx
+from sqlalchemy import select
+
+from app.collection import CALENDAR, collect, expected_session, recheck_coverage
+from app.db import Bar, Collection, transaction
+
+symbol = "GAP" + uuid4().hex[:8].upper()
+now = datetime.now(UTC)
+expected = expected_session(now)
+missing = CALENDAR.previous_session(expected.isoformat()).date()
+start = CALENDAR.previous_session(missing.isoformat()).date()
+publication = CALENDAR.next_session(expected.isoformat())
+next_day = CALENDAR.next_session(publication).date()
+next_now = datetime.combine(next_day, time(12), UTC)
+next_expected = expected_session(next_now)
+
+with transaction() as session, session.begin():
+    session.add(Collection(symbol=symbol, status="PENDING", initial_start=start))
+with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
+    key = os.environ["TWELVE_DATA_API_KEY"]
+    gap = f"/gap/{symbol}/{missing}"
+    provider.put(gap).raise_for_status()
+    collect(provider, key, symbol, now)
+    with transaction() as session, session.begin():
+        state = session.get(Collection, symbol)
+        assert state.status == "FAILED", state.status
+        assert state.covered_through == missing - timedelta(days=1), state.covered_through
+        assert session.get(Bar, (symbol, expected)) is not None
+        assert session.get(Bar, (symbol, missing)) is None
+        # Reproduce persisted coverage written by the previous version.
+        state.status, state.covered_through = "OK", expected
+    recheck_coverage()
+    with transaction() as session:
+        state = session.get(Collection, symbol)
+        assert state.covered_through < missing
+    provider.delete(gap).raise_for_status()
+    collect(provider, key, symbol, now)
+    assert provider.get(f"/calls/{symbol}").json()["calls"] == 1
+    collect(provider, key, symbol, next_now)
+    with transaction() as session:
+        state = session.get(Collection, symbol)
+        assert (state.status, state.covered_through) == ("OK", next_expected)
+        assert session.get(Bar, (symbol, missing)) is not None
+        dates = list(session.scalars(select(Bar.price_date).where(
+            Bar.symbol == symbol, Bar.price_date.in_([start, missing, expected, next_expected]),
+        )))
+        assert set(dates) == {start, missing, expected, next_expected}
+        assert len(dates) == 4
+    assert provider.get(f"/calls/{symbol}").json()["calls"] == 2
+""",
+            text=True, check=True, timeout=20,
+        )
 
     def test_concurrent_orders_and_conservation(self):
         user = self.register()
@@ -239,8 +300,16 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         self.assertEqual(self.watch(other, symbol)[0], 201)
         order = self.order(user, symbol, "BUY", 1)
         self.assertEqual(self.post_order(order)[1]["status"], "EXECUTED")
-        self.assertEqual(call("DELETE", f"{USERS_URL}/users/{user}"), (204, None))
-        self.assertEqual(call("DELETE", f"{USERS_URL}/users/{user}"), (204, None))
+        url = f"{USERS_URL}/users/{user}"
+        self.assertEqual(call("DELETE", url), (401, {"reason": "LOGIN_REQUIRED"}))
+        opener, _ = browser_session()
+        _, account = call("GET", url)
+        credentials = {"email": account["email"], "password": PASSWORD}
+        self.assertEqual(call("POST", f"{USERS_URL}/session", credentials, opener=opener)[0], 200)
+        self.assertEqual(call("DELETE", f"{USERS_URL}/users/{other}", opener=opener), (403, {"reason": "PROFILE_FORBIDDEN"}))
+        self.assertEqual(call("DELETE", url, opener=opener), (204, None))
+        self.assertEqual(call("GET", f"{USERS_URL}/session", opener=opener), (401, {"reason": "LOGIN_REQUIRED"}))
+        self.assertEqual(call("POST", f"{USERS_URL}/session", credentials), (401, {"reason": "INVALID_CREDENTIALS"}))
         self.assertEqual(call("GET", f"{USERS_URL}/users/{user}/deletion"),
                          (200, {"user_id": user, "state": "DELETED"}))
         self.assertEqual(call("GET", f"{USERS_URL}/users/{user}")[0], 404)

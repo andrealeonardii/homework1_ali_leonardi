@@ -1,10 +1,13 @@
 import os
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import URL, Index, String, Uuid, create_engine, false, text, update
+from sqlalchemy import URL, DateTime, ForeignKey, Index, String, Uuid, create_engine, false, func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+from app.auth import hash_password, password_matches
 
 
 class Base(DeclarativeBase):
@@ -16,10 +19,22 @@ class User(Base):
 
     user_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(254))
+    # Records created before account registration have no verified profile or credentials.
+    first_name: Mapped[str | None] = mapped_column(String(80))
+    last_name: Mapped[str | None] = mapped_column(String(80))
+    password_hash: Mapped[str | None] = mapped_column(String(161))
     portfolio_ready: Mapped[bool] = mapped_column(server_default=false())
 
 
 unique_email = Index("users_email_unique", User.email, unique=True)
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    token_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 engine = create_engine(
@@ -45,7 +60,10 @@ def initialize_database():
         # Upgrade databases from the first increment without replacing existing UUIDs.
         connection.execute(text(
             "ALTER TABLE users ADD COLUMN IF NOT EXISTS "
-            "portfolio_ready boolean NOT NULL DEFAULT false"
+            "portfolio_ready boolean NOT NULL DEFAULT false, "
+            "ADD COLUMN IF NOT EXISTS first_name varchar(80), "
+            "ADD COLUMN IF NOT EXISTS last_name varchar(80), "
+            "ADD COLUMN IF NOT EXISTS password_hash varchar(161)"
         ))
         try:
             unique_email.create(connection, checkfirst=True)
@@ -57,15 +75,32 @@ class RegistrationBlocked(Exception):
     pass
 
 
-def register_email(email: str) -> tuple[UUID, bool]:
-    statement = insert(User).values(email=email).on_conflict_do_update(
-        index_elements=[User.email], set_={"email": email}
+class EmailAlreadyRegistered(Exception):
+    pass
+
+
+def register_account(email, first_name, last_name, password):
+    statement = insert(User).values(
+        email=email, first_name=first_name, last_name=last_name, password_hash=hash_password(password),
+    ).on_conflict_do_nothing(
+        index_elements=[User.email]
     ).returning(User)
     with Session(engine) as session, session.begin():
-        user = session.scalars(statement).one()
+        # Existing email-only records may use mixed case.
+        previous = session.scalar(select(User).where(func.lower(User.email) == email).with_for_update())
+        user = previous if previous is not None else session.scalar(statement)
+        if user is None:
+            user = session.scalar(select(User).where(User.email == email).with_for_update())
+        elif previous is None:
+            return user.user_id
         if session.get(Deletion, user.user_id) is not None:
             raise RegistrationBlocked
-        return user.user_id, user.portfolio_ready
+        if (
+            user.portfolio_ready or user.first_name != first_name or user.last_name != last_name
+            or not password_matches(password, user.password_hash)
+        ):
+            raise EmailAlreadyRegistered
+        return user.user_id
 
 
 def confirm_portfolio(user_id: UUID) -> bool:

@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const accountKey = "paper-trading.account";
+const retiredAccountKey = "paper-trading.account";
 const ordersKey = "paper-trading.pending";
 const finalStatus = new Set(["EXECUTED", "REJECTED", "FAILED"]);
 const automaticStatus = new Set(["IN_PROGRESS", "PENDING", "COMMITTING", "RECOVERING"]);
@@ -27,6 +27,11 @@ const reasons = {
   USER_NOT_FOUND: "Utente non trovato. Registrati di nuovo.",
   USER_DELETION_IN_PROGRESS: "La cancellazione di questo utente è in corso.",
   USER_WRITE_BLOCKED: "Operazione bloccata durante la cancellazione.",
+  EMAIL_ALREADY_REGISTERED: "Questa email è già registrata. Accedi con il tuo account.",
+  INVALID_CREDENTIALS: "Email o password non valide.",
+  LOGIN_REQUIRED: "La sessione è scaduta. Accedi di nuovo.",
+  REGISTRATION_INCOMPLETE: "Registrazione in sospeso. Reinvia il modulo con gli stessi dati.",
+  PROFILE_FORBIDDEN: "Non puoi eseguire operazioni sul profilo di un altro utente.",
   ORDER_ID_CONFLICT: "Questo identificativo è già associato a un altro ordine.",
   DEPENDENCY_UNAVAILABLE: "Un servizio è temporaneamente irraggiungibile.",
   NETWORK_ERROR: "Connessione alla piattaforma interrotta.",
@@ -35,7 +40,7 @@ const reasons = {
 const integer = new Intl.NumberFormat("it-IT");
 const decimal = new Intl.NumberFormat("it-IT", { useGrouping: "always", minimumFractionDigits: 2, maximumFractionDigits: 6 });
 const sessionDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "UTC" });
-let account = read(accountKey, null);
+let account = null;
 let pending = read(ordersKey, {});
 let portfolio = null;
 let watchlist = null;
@@ -79,6 +84,7 @@ function errorText(error) {
 }
 
 async function api(path, method = "GET", data) {
+  const current = view;
   let reply;
   try {
     reply = await fetch(`/api/${path}`, {
@@ -95,6 +101,11 @@ async function api(path, method = "GET", data) {
   if (!reply.ok || payload === null) {
     const error = new Error(payload?.reason ?? "API_ERROR");
     error.status = reply.status;
+    const deletingProfile = method === "DELETE" && path.startsWith("users/users/");
+    if (reply.status === 401 && payload?.reason === "LOGIN_REQUIRED" && account && current === view && !deletingProfile) {
+      switchView(null);
+      message("login-message", errorText(error), true);
+    }
     throw error;
   }
   return payload;
@@ -236,7 +247,7 @@ async function readWatchlist(user) {
 }
 
 async function refresh() {
-  if (!account) return;
+  if (!account || account.deleting) return;
   const user = account.user_id;
   const current = view;
   const sequence = ++refreshSequence;
@@ -266,7 +277,6 @@ async function refresh() {
 
 function switchView(newAccount, focus = true) {
   account = newAccount;
-  save(accountKey, account);
   view += 1;
   sendingOrder = false;
   portfolio = null;
@@ -274,23 +284,35 @@ function switchView(newAccount, focus = true) {
   orders = [];
   $("registration").hidden = Boolean(account);
   $("dashboard").hidden = !account;
+  $("trading-content").hidden = Boolean(account?.deleting);
+  $("refresh").hidden = Boolean(account?.deleting);
   $("order-submit").disabled = false;
   $("watch-submit").disabled = false;
   $("watch-form").reset();
   $("order-form").reset();
   $("order-submit").textContent = "Invia acquisto";
   if (account) {
-    $("account-email").textContent = account.email;
+    $("account-email").textContent = `${account.first_name} ${account.last_name} · ${account.email}`;
+    $("delete-account").textContent = account.deleting ? "Riprendi cancellazione" : "Elimina profilo";
     for (const id of ["dashboard-message", "watch-message", "order-message"]) message(id, "");
     $("cash").textContent = "—";
     for (const id of ["positions", "watchlist", "orders"]) {
       $(id).replaceChildren(make("p", "Caricamento…", "empty"));
     }
     if (focus) $("board-title").focus();
-    refresh();
-  } else if (focus) {
-    $("email").focus();
+    if (account.deleting) message("dashboard-message", "Cancellazione in corso. Riprendila per completarla.");
+    else refresh();
+  } else {
+    showAccess(false, focus);
   }
+}
+
+function showAccess(register, focus = true) {
+  $("signup-panel").hidden = !register;
+  $("login-panel").hidden = register;
+  message("login-message", "");
+  message("register-message", "");
+  if (focus) $(register ? "first-name" : "login-email").focus();
 }
 
 function normalizedSymbol(input) {
@@ -301,22 +323,92 @@ function normalizedSymbol(input) {
 
 $("register-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const email = $("email").value.trim();
+  const data = Object.fromEntries(new FormData(event.currentTarget));
   $("register-submit").disabled = true;
   message("register-message", "Apertura del portafoglio…");
   try {
-    const newAccount = await api("users/users", "POST", { email });
-    message("register-message", "");
-    switchView(newAccount);
+    await api("users/users", "POST", data);
+    $("register-form").reset();
+    showAccess(false, false);
+    $("login-email").value = data.email.trim();
+    $("login-password").focus();
+    message("login-message", "Registrazione completata. Accedi al portafoglio.");
   } catch (error) {
     const recovery = error.status === 503 || error.message === "NETWORK_ERROR";
-    message("register-message", `${errorText(error)}${recovery ? " Reinvii con la stessa email recuperano il portafoglio." : ""}`, true);
+    message("register-message", `${errorText(error)}${recovery ? " Puoi riprovare con gli stessi dati." : ""}`, true);
   } finally {
     $("register-submit").disabled = false;
   }
 });
 
-$("switch-account").addEventListener("click", () => switchView(null));
+$("show-registration").addEventListener("click", () => showAccess(true));
+$("show-login").addEventListener("click", () => showAccess(false));
+
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  $("login-submit").disabled = true;
+  message("login-message", "Accesso in corso…");
+  try {
+    const user = await api("users/session", "POST", Object.fromEntries(new FormData(form)));
+    form.reset();
+    switchView(user);
+  } catch (error) {
+    message("login-message", errorText(error), true);
+  } finally {
+    $("login-submit").disabled = false;
+  }
+});
+
+$("logout").addEventListener("click", async () => {
+  $("logout").disabled = true;
+  try {
+    await api("users/session", "DELETE");
+    switchView(null);
+    message("login-message", "Sei uscito dal tuo account.");
+  } catch (error) {
+    message("dashboard-message", errorText(error), true);
+  } finally {
+    $("logout").disabled = false;
+  }
+});
+
+$("delete-account").addEventListener("click", async () => {
+  if (!account || (!account.deleting && !window.confirm(
+    "Eliminare il profilo e tutti i suoi ordini, le posizioni e la watchlist?",
+  ))) return;
+  const user = account.user_id;
+  const current = view;
+  $("delete-account").disabled = true;
+  $("logout").disabled = true;
+  const deleted = () => {
+    for (const [id, order] of Object.entries(pending)) {
+      if (order.user_id === user) delete pending[id];
+    }
+    save(ordersKey, pending);
+    switchView(null);
+    message("login-message", "Profilo eliminato.");
+  };
+  try {
+    const result = await api(`users/users/${user}`, "DELETE");
+    if (current !== view) return;
+    if (result === null) deleted();
+    else switchView({ ...account, deleting: true }, false);
+  } catch (error) {
+    const operation = await api(`users/users/${user}/deletion`).catch(() => null);
+    if (current !== view) return;
+    if (operation?.state === "DELETED") deleted();
+    else if (operation?.state === "DELETING" && error.status !== 401) switchView({ ...account, deleting: true }, false);
+    else if (error.status === 401) {
+      switchView(null);
+      message("login-message", errorText(error), true);
+    } else message("dashboard-message", errorText(error), true);
+  } finally {
+    $("delete-account").disabled = false;
+    $("logout").disabled = false;
+  }
+});
+
 $("refresh").addEventListener("click", refresh);
 
 $("watch-form").addEventListener("submit", async (event) => {
@@ -425,7 +517,14 @@ async function sendOrder(order) {
   }
 }
 
-if (account) switchView(account, false);
+try {
+  localStorage.removeItem(retiredAccountKey);
+} catch {
+  // Storage may be disabled in the browser.
+}
+api("users/session").then((user) => switchView(user, false)).catch((error) => {
+  if (error.status !== 401) message("login-message", errorText(error), true);
+});
 
 setInterval(() => {
   if (account && !document.hidden && (orders.some((order) => automaticStatus.has(order.status)) ||

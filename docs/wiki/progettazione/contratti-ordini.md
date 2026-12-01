@@ -6,7 +6,7 @@
 
 | Servizio | Chiamata | Comportamento |
 | --- | --- | --- |
-| `users` | `POST /users` | Registra l'email e apre automaticamente il portafoglio. Restituisce `201` con `user_id` alla prima conferma e `200` ai reinvii già confermati. Con `503`, reinviare la stessa email per riprendere con lo stesso UUID. [Contratto di registrazione](../decisioni/utenti.md#apertura-del-portafoglio-alla-registrazione) |
+| `users` | `POST /users` | Registra nome, cognome, email e password e apre automaticamente il portafoglio. Restituisce `201` con `user_id` alla prima conferma e `409` per un'email già registrata. Con `503`, reinviare gli stessi dati per riprendere una registrazione incompleta. [Contratto di registrazione](../decisioni/utenti.md#account-e-profilo) |
 | `users` | `GET /users/{user_id}` | Restituisce l'utente se esiste. `orders` e `portfolio` lo usano per verificare chi invia un nuovo ordine o apre un portafoglio. |
 | `portfolio` | `PUT /portfolios/{user_id}` | Apre il portafoglio con 10.000 USD, oppure restituisce quello esistente in caso di richiesta ripetuta. |
 | `portfolio` | `GET /portfolios/{user_id}` | Restituisce saldo in USD e quantità possedute per simbolo. |

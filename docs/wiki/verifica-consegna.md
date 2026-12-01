@@ -13,13 +13,15 @@ Nelle richieste giornaliere provate, Twelve Data tratta `end_date` come limite e
 - [x] Inviare il giorno successivo come limite esclusivo. Usando l'adattatore con la chiave demo di Twelve Data, AAPL ha restituito la singola seduta del 13 ottobre 2025 e tutte le sedute dal 13 al 15 ottobre 2025.
 - [x] Applicare lo stesso limite nel provider simulato e verificare il recupero della singola chiusura. [Provider simulato](../../tests/fake_provider.py)
 
+## Correzioni completate il 1 dicembre 2026
+
+- [x] Completare registrazione a quattro campi, login e logout. Le prove con Compose e browser coprono email duplicate, credenziali errate, sessione dopo il ricaricamento e revoca al logout. [Account e profilo](decisioni/utenti.md#account-e-profilo)
+- [x] Collegare la cancellazione dalla grafica alla cascata. La prova in browser ha interrotto `orders`, verificato `202` e ripreso dall'interfaccia fino a `DELETED`. [Contratto di cancellazione](progettazione/contratti-cancellazione.md)
+- [x] Recuperare le lacune nello storico anche se il provider ha già restituito l'ultima seduta. La prova lascia fuori una seduta intermedia, verifica il recupero alla pubblicazione successiva e controlla che non vi siano doppioni. Sono passati 17 test con Compose. [Prova di regressione](../../tests/test_trading.py)
+
+Una prova separata con Twelve Data e la chiave demo ha salvato le tre sedute AAPL dal 13 al 15 ottobre 2025, con una richiesta al provider per ciascuna delle due giornate di raccolta simulate. Il controllo ripetuto nella stessa giornata ha riusato i dati salvati.
+
 ## Correzioni da fare
-
-### Copertura di uno storico parziale
-
-Una risposta simulata conteneva le sedute del 23 e del 25 novembre 2026. Il servizio ha segnato come `OK` l'intero intervallo fino al 25, con la seduta del 24 ancora assente. Il ciclo successivo ha saltato l'intervallo. [Verifica della risposta](../../services/market-data/app/collection.py#L108) · [Avanzamento della copertura](../../services/market-data/app/collection.py#L163)
-
-- [ ] Permettere alla raccolta successiva di riprendere le sedute mancanti quando l'ultima seduta richiesta è già disponibile. Verificare il caso di una lacuna in mezzo all'intervallo e l'unicità delle righe per simbolo e data dopo il recupero.
 
 ### Timeout degli ordini con un lock locale
 
@@ -27,16 +29,9 @@ Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto ri
 
 - [ ] Allineare il comportamento al limite dichiarato e ripetere la prova con il lock. Se il gruppo sceglie di applicare il budget alle sole chiamate remote, chiarirne l'ambito nel contratto e nella relazione.
 
-### Registrazione e gestione del profilo
-
-- [ ] Aggiornare la registrazione nella grafica e nelle API per raccogliere nome, cognome, email e password.
-- [ ] Aggiungere il login e verificare che un utente registrato possa accedere al proprio profilo e portafoglio.
-- [ ] Sistemare il logout e verificare la chiusura della sessione e il ritorno alla schermata di accesso.
-- [ ] Collegare la cancellazione del profilo nella grafica alla cancellazione a cascata. Provare sia il completamento sia la ripresa dopo una risposta `202`. [Contratto di cancellazione](progettazione/contratti-cancellazione.md)
-
 ### Integrazione e frequenza di raccolta con Twelve Data
 
-- [ ] Provare lo stack con la chiave Twelve Data del gruppo. Controllare il salvataggio dello storico, l'attesa durante un fallimento di raccolta e il recupero della seduta alla pubblicazione successiva, nel rispetto della quota condivisa. [Decisione sui dati di mercato](decisioni/dati-mercato.md)
+- [ ] Attivare lo stack con la chiave Twelve Data del gruppo e verificare la prima raccolta e quella della pubblicazione successiva. Le prove isolate coprono già l'attesa dopo un guasto e il recupero nel rispetto della quota. [Configurazione Twelve Data](../../README.md#collegare-twelve-data)
 - [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
 
 ## Verifiche per la consegna

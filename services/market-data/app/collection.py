@@ -33,6 +33,37 @@ def last_bar(session, symbol):
     return session.scalar(select(Bar).where(Bar.symbol == symbol).order_by(Bar.price_date.desc()).limit(1))
 
 
+def first_missing_session(session, symbol, start, end):
+    if start > end:
+        return None
+    stored = set(session.scalars(select(Bar.price_date).where(
+        Bar.symbol == symbol, Bar.price_date.between(start, end),
+    )))
+    return next(
+        (day.date() for day in CALENDAR.sessions_in_range(start.isoformat(), end.isoformat())
+         if day.date() not in stored),
+        None,
+    )
+
+
+def recheck_coverage():
+    # Older versions advanced the checkpoint whenever the last requested bar was present.
+    with transaction() as session:
+        symbols = list(session.scalars(select(Collection.symbol).where(Collection.covered_through.is_not(None))))
+    for symbol in symbols:
+        with transaction() as session, session.begin():
+            session.execute(select(func.pg_advisory_xact_lock(func.hashtext(symbol))))
+            state = session.get(Collection, symbol)
+            if state is None or state.covered_start is None or state.covered_through is None:
+                continue
+            missing = first_missing_session(session, symbol, state.covered_start, state.covered_through)
+            if missing is not None:
+                state.covered_through = missing - timedelta(days=1)
+                if state.status == "OK":
+                    state.status = "PENDING"
+                LOG.warning("Coverage reset for %s at the missing session %s", symbol, missing)
+
+
 def acquire_credit(now):
     minute = now.replace(second=0, microsecond=0)
     day = now.date()
@@ -70,8 +101,6 @@ def provider_limit(reply, payload, now):
 
 
 def fetch(provider, key, symbol, start, end, timeout):
-    if not key:
-        return "FAILED", None, []
     now = datetime.now(UTC)
     deferred_until = acquire_credit(now)
     if deferred_until is not None:
@@ -105,9 +134,7 @@ def fetch(provider, key, symbol, start, end, timeout):
                 raise ValueError("Invalid volume")
             dates.add(price_date)
             bars.append(dict(symbol=symbol, price_date=price_date, volume=volume, **prices))
-        # A successful response must include the last requested trading session.
-        final_session = CALENDAR.date_to_session(end.isoformat(), direction="previous").date()
-        return ("OK" if final_session in dates else "FAILED"), None, bars
+        return "OK", None, bars
     except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError, InvalidOperation):
         LOG.warning("Twelve Data collection failed for %s (%s to %s)", symbol, start, end)
         return "FAILED", None, []
@@ -124,6 +151,8 @@ def save_bars(session, bars):
 
 
 def collect(provider, key, symbol, now, *, refresh=False, timeout=5, price_date=None):
+    if not key:
+        return
     expected = expected_session(now)
     deadline = monotonic() + timeout
     with transaction() as session, session.begin():
@@ -158,14 +187,23 @@ def collect(provider, key, symbol, now, *, refresh=False, timeout=5, price_date=
             return
         status, until, bars = fetch(provider, key, symbol, start, end, remaining)
         save_bars(session, bars)
-        state.status, state.deferred_until = status, until
+        if status == "OK":
+            missing = first_missing_session(session, symbol, start, end)
+            if missing is not None:
+                status = "FAILED"
+                LOG.warning("Twelve Data left a gap for %s on %s", symbol, missing)
+            if not refresh:
+                state.covered_start = state.covered_start or start
+                state.covered_through = end if missing is None else missing - timedelta(days=1)
+        if not (refresh and status == "OK" and state.initial_start is not None
+                and (state.covered_through is None or state.covered_through < expected)):
+            state.status = status
+        state.deferred_until = until
         if status == "FAILED":
             state.failed_for = expected
         if refresh:
             state.refresh_after = now + timedelta(minutes=1)
         elif status == "OK":
-            state.covered_start = state.covered_start or start
-            state.covered_through = end
             state.failed_for = None
         LOG.info("Collection %s for %s (%s to %s)", status, symbol, start, end)
 
