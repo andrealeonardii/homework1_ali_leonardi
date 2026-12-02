@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import BigInteger, DateTime, Numeric, String, text
+from sqlalchemy import BigInteger, DateTime, Numeric, String, select, text, update
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
 from common.local import database, user_controls
@@ -71,6 +71,13 @@ def initialize_database():
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         connection.execute(text("ALTER TABLE watchlist ADD COLUMN IF NOT EXISTS followed_at timestamptz"))
+        # Reclassify older imports that already saved the expected closing price.
+        connection.execute(update(Collection).where(
+            Collection.status == "FAILED",
+            select(Bar.price_date).where(
+                Bar.symbol == Collection.symbol, Bar.price_date == Collection.failed_for,
+            ).exists(),
+        ).values(status="PARTIAL"))
 
 
 def transaction():

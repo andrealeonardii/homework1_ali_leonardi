@@ -126,9 +126,11 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
 
     @unittest.skipUnless(TEST_PROJECT, "Set TEST_COMPOSE_PROJECT to the isolated Compose test project")
     def test_collection_recovers_an_intermediate_session(self):
+        user = self.register()
         subprocess.run(
-            ["docker", "compose", "-p", TEST_PROJECT, "exec", "-T", "market-data", "python", "-"],
+            ["docker", "compose", "-p", TEST_PROJECT, "exec", "-T", "market-data", "python", "-", user],
             input="""import os
+import sys
 from datetime import UTC, datetime, time, timedelta
 from uuid import uuid4
 
@@ -136,8 +138,9 @@ import httpx
 from sqlalchemy import select
 
 from app.collection import CALENDAR, collect, expected_session, recheck_coverage
-from app.db import Bar, Collection, transaction
+from app.db import Bar, Collection, initialize_database, transaction
 
+user_id = sys.argv[1]
 symbol = "GAP" + uuid4().hex[:8].upper()
 now = datetime.now(UTC)
 expected = expected_session(now)
@@ -157,10 +160,24 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
     collect(provider, key, symbol, now)
     with transaction() as session, session.begin():
         state = session.get(Collection, symbol)
-        assert state.status == "FAILED", state.status
+        assert state.status == "PARTIAL", state.status
         assert state.covered_through == missing - timedelta(days=1), state.covered_through
         assert session.get(Bar, (symbol, expected)) is not None
         assert session.get(Bar, (symbol, missing)) is None
+        state.status = "FAILED"
+    initialize_database()
+    quote = httpx.get(f"http://127.0.0.1:8004/quotes/{symbol}/latest").json()
+    assert (quote["collection_status"], quote["stale"], quote["price_date"]) == (
+        "PARTIAL", False, expected.isoformat(),
+    )
+    order = httpx.post("http://orders:8003/orders", json={
+        "order_id": str(uuid4()), "user_id": user_id, "symbol": symbol, "side": "BUY", "quantity": 1,
+    })
+    assert (order.status_code, order.json()["status"], order.json()["price_date"]) == (
+        201, "EXECUTED", expected.isoformat(),
+    )
+    with transaction() as session, session.begin():
+        state = session.get(Collection, symbol)
         # Reproduce persisted coverage written by the previous version.
         state.status, state.covered_through = "OK", expected
     recheck_coverage()

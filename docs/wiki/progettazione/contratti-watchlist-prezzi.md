@@ -25,9 +25,11 @@ La coppia `(user_id, symbol)` identifica una sola voce. Se serve lo storico, sal
 
 Le risposte usano date di seduta `YYYY-MM-DD`, prezzi come stringhe decimali in USD e volume intero. Intervalli invertiti, date non valide e `sessions` minore di uno restituiscono `422`. Il numero di sedute usate permette di riconoscere una media fatta su uno storico parziale.
 
-`collection_status` vale `NOT_COLLECTED` per simboli mai richiesti, `PENDING` se la raccolta è in attesa o in corso, `OK` dopo il completamento, `DEFERRED` se la quota ne impone il rinvio e `FAILED` dopo un errore di raccolta. `has_history` indica la presenza di dati già salvati. Se esiste una chiusura precedente, `latest` la restituisce con la sua data anche dopo un errore di raccolta.
+`collection_status` vale `NOT_COLLECTED` per simboli mai richiesti, `PENDING` se la raccolta è in attesa o in corso, `OK` dopo il completamento e `DEFERRED` se la quota ne impone il rinvio. Con una raccolta incompleta, `PARTIAL` indica che la chiusura attesa nel ciclo è stata salvata e restano sedute storiche da recuperare. `FAILED` indica che è mancata anche la chiusura attesa. `has_history` segnala la presenza di dati salvati. La lettura ordinaria restituisce l'ultima chiusura con la sua data.
 
 `stale` vale `true` quando l'ultima chiusura salvata precede la seduta attesa dal ciclo già scattato. Alle 00:15 di New York di ogni giorno di borsa la seduta attesa diventa quella precedente. Se una raccolta è saltata, si può avere `collection_status=OK` dall'ultima raccolta riuscita e `stale=true`.
+
+La demo mostra **Disponibile** quando la chiusura attesa è presente, anche con lacune nello storico. Mostra **Richiesta fallita** quando manca la chiusura attesa o la lettura del prezzo fallisce. Un titolo ancora in attesa del primo tentativo mostra lo stato della raccolta programmata.
 
 ## Raccolta e recupero
 
@@ -47,7 +49,7 @@ Le risposte usano date di seduta `YYYY-MM-DD`, prezzi come stringhe decimali in 
 - Due utenti aggiungono contemporaneamente lo stesso titolo. Entrambe le associazioni sono presenti con un solo recupero dello storico.
 - Prima della raccolta, un titolo nuovo è visibile e l'ordine riceve `NO_PRICE`. Se il primo ciclo fallisce, la watchlist mostra `FAILED` e `has_history=false`. Dopo il recupero, le API restituiscono le sedute senza doppioni.
 - Un aggiornamento salta dopo che il titolo ha già uno storico. `latest` restituisce il vecchio prezzo con la data corretta. La raccolta successiva recupera le sedute perse.
-- La risposta contiene la prima e l'ultima seduta attese e lascia una lacuna in mezzo. La raccolta successiva riparte dalla lacuna e conserva una sola riga per seduta.
+- La risposta contiene la prima e l'ultima seduta attese e lascia una lacuna in mezzo. L'API restituisce `PARTIAL`, la demo mostra **Disponibile** e l'ordine può usare la chiusura attesa. La raccolta successiva riparte dalla lacuna e conserva una sola riga per seduta.
 - Manca la chiusura attesa quando arriva un nuovo ordine. Dopo il fallimento della raccolta l'ordine resta `PENDING`, anche se esiste una chiusura precedente. Al recupero della seduta attesa l'ordine riprende senza intervento del client.
 - Durante una chiusura di borsa o prima dell'orario di disponibilità atteso, l'ultima seduta pubblicabile è già salvata. Verificare `stale=false` e zero richieste aggiuntive al provider.
 - La media richiesta su cinque sedute con tre salvate riporta `sessions_used=3`. Una finestra storica senza sedute restituisce una lista vuota.

@@ -12,10 +12,10 @@ const orderLabels = {
   FAILED: ["Fallito", "bad"],
   NOT_CONFIRMED: ["Invio da confermare", "wait"],
 };
-const collectionLabels = {
-  OK: ["Disponibile", "good"], PENDING: ["In raccolta", "wait"],
-  DEFERRED: ["Rinviata", "wait"], FAILED: ["Raccolta fallita", "bad"],
-  NOT_COLLECTED: ["In attesa", "wait"], UNKNOWN: ["Prezzo non leggibile", "bad"],
+const initialCollectionLabels = {
+  PENDING: ["Prima raccolta in attesa", "wait"],
+  NOT_COLLECTED: ["Prima raccolta in attesa", "wait"],
+  DEFERRED: ["Rinviata", "wait"],
 };
 const reasons = {
   NO_PRICE: "Il titolo non ha ancora una quotazione. Aggiungilo alla watchlist e attendi la raccolta programmata.",
@@ -195,10 +195,12 @@ function renderWatchlist() {
       make("span", cash(item.quote.close), "numeric"),
       make("small", date(item.quote.price_date), "note numeric"),
     ] : "—";
-    const status = item.quoteError ? "UNKNOWN" : item.quote?.collection_status ?? item.collection_status;
-    const collection = status === "PENDING" && !item.has_history
-      ? ["Prima raccolta in attesa", "wait"]
-      : (collectionLabels[status] ?? collectionLabels.UNKNOWN);
+    let collection = ["Richiesta fallita", "bad"];
+    if (item.quote?.stale === false) {
+      collection = ["Disponibile", "good"];
+    } else if (!item.quote && !item.quoteError && !item.has_history) {
+      collection = initialCollectionLabels[item.collection_status] ?? collection;
+    }
     const states = [badge(collection)];
     if (item.quote?.stale) states.push(make("small", "Chiusura precedente", "note warning"));
     const remove = button("Rimuovi", "quiet", () => removeSymbol(item.symbol, remove));
@@ -550,7 +552,7 @@ api("users/session").then((user) => switchView(user, false)).catch((error) => {
 
 setInterval(() => {
   if (account && !document.hidden && (orders.some((order) => automaticStatus.has(order.status)) ||
-      watchlist?.some((item) => ["PENDING", "DEFERRED", "FAILED"].includes(item.collection_status)))) {
+      watchlist?.some((item) => ["PENDING", "DEFERRED", "PARTIAL", "FAILED"].includes(item.collection_status)))) {
     refresh();
   }
 }, 8000);

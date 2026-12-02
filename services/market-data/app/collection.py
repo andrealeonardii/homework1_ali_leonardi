@@ -213,12 +213,14 @@ def collect(provider, key, symbol, now, *, watched=True, batch_start=None, timeo
                 RequiredPrice.symbol == symbol,
                 RequiredPrice.price_date.in_([bar["price_date"] for bar in bars]),
             ))
-        state.status = status
         state.deferred_until = until
         if status == "FAILED":
             state.failed_for = expected
+            if session.get(Bar, (symbol, expected)) is not None:
+                status = "PARTIAL"
         elif status == "OK":
             state.failed_for = None
+        state.status = status
         LOG.info("Collection %s for %s (%s to %s)", status, symbol, start, end)
 
 
