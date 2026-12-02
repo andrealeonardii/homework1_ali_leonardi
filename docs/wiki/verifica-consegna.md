@@ -31,11 +31,14 @@ Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto ri
 
 ### Integrazione e frequenza di raccolta con Twelve Data
 
-- [ ] Attivare lo stack con la chiave Twelve Data del gruppo e verificare la prima raccolta e quella della pubblicazione successiva. Le prove isolate coprono già l'attesa dopo un guasto e il recupero nel rispetto della quota. [Configurazione Twelve Data](../../README.md#collegare-twelve-data)
+- [x] Attivare lo stack con la chiave Twelve Data del gruppo. La prima raccolta reale ha salvato 20 sedute OHLCV di AAPL, inclusa la chiusura del 1° dicembre 2026. La prova finale ha verificato acquisto e vendita simulati con la chiusura salvata. [Configurazione Twelve Data](../../README.md#collegare-twelve-data)
+- [ ] Verificare il prossimo ciclo reale delle 00:15 di New York. La pianificazione, l'attesa dopo un guasto e il recupero sono già coperti dai test simulati.
 - [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
 
 ## Verifiche per la consegna
 
+- [x] Verificare ciclo programmato alle 00:15 di New York. Sono passati 18 test con Compose. La prova simula un titolo aggiunto prima del ciclo, uno aggiunto dopo e il loro recupero nei cicli corretti. Un ordine su un titolo senza quotazioni non consuma crediti. [Decisione e scenari](decisioni/dati-mercato.md#raccolta-e-prezzi-consultabili)
+- [x] Verificare nel browser la conferma di cancellazione. Annulla, Esc ed Esci conservano il profilo. La conferma avvia la cancellazione a cascata. [Contratto di cancellazione](progettazione/contratti-cancellazione.md)
 - [x] Registrare i due chiarimenti riferiti dal gruppo e inserire nella relazione i risultati delle prove sui guasti. La stampa A4 a 11 pt occupa due pagine. [Quotazione](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine) · [Preparazione e conferma](decisioni/comunicazioni.md#preparazione-e-conferma-grpc) · [Relazione](../../REPORT.md)
 - [ ] Aggiornare il diagramma di architettura, che indica ancora l'apertura del portafoglio e la cancellazione a cascata come flussi da dettagliare. Aggiornare anche l'anteprima collegata al README. [Schema modificabile](../diagrammi/architettura.drawio) · [Anteprima](../diagrammi/architettura.png)
 - [ ] Creare e pubblicare il tag `hw1` sul commit verificato dal gruppo. Il tag risulta assente su GitHub al momento della verifica. [Requisiti di consegna](consegna.md)

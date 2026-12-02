@@ -14,12 +14,11 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.collection import collect, exchange_day, expected_session, last_bar, recheck_coverage, worker
-from app.db import Bar, Base, Collection, Followed, controls, engine, transaction
+from app.collection import CALENDAR, exchange_day, expected_session, last_bar, recheck_coverage, worker
+from app.db import Bar, Collection, Followed, RequiredPrice, controls, engine, initialize_database, transaction
 from common.local import check_user, error, symbol_code, user_deleted
 
 USERS_TIMEOUT = float(os.environ.get("USERS_TIMEOUT_SECONDS", "1"))
-REFRESH_TIMEOUT = float(os.environ.get("MARKET_REFRESH_TIMEOUT_SECONDS", "0.55"))
 LOG = logging.getLogger("uvicorn.error")
 
 
@@ -58,20 +57,19 @@ class AverageInfo(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app):
-    Base.metadata.create_all(engine)
+    initialize_database()
     recheck_coverage()
     with (
         httpx.Client(base_url=os.environ["USERS_URL"]) as users,
         httpx.Client(base_url=os.environ.get("TWELVE_DATA_URL", "https://api.twelvedata.com")) as provider,
     ):
         app.state.users = users
-        app.state.provider = provider
-        app.state.key = os.environ.get("TWELVE_DATA_API_KEY", "")
-        if not app.state.key:
+        key = os.environ.get("TWELVE_DATA_API_KEY", "")
+        if not key:
             LOG.warning("TWELVE_DATA_API_KEY is unset. Collection requires a provider key.")
         stop = threading.Event()
         thread = threading.Thread(target=worker, args=(
-            stop, provider, app.state.key, float(os.environ.get("COLLECTION_POLL_SECONDS", "5"))
+            stop, provider, key, float(os.environ.get("COLLECTION_POLL_SECONDS", "5"))
         ), daemon=True, name="daily-collection")
         thread.start()
         try:
@@ -121,9 +119,10 @@ def follow(user_id: UUID, symbol: str, response: Response):
     with transaction() as session, session.begin():
         if user_deleted(session, controls, user_id):
             return error(409, "USER_WRITE_BLOCKED")
-        created = session.scalar(insert(Followed).values(user_id=user_id, symbol=symbol)
+        now = datetime.now(UTC)
+        created = session.scalar(insert(Followed).values(user_id=user_id, symbol=symbol, followed_at=now)
                                  .on_conflict_do_nothing().returning(Followed.symbol))
-        initial = exchange_day(datetime.now(UTC)) - timedelta(days=29)
+        initial = exchange_day(now) - timedelta(days=29)
         session.execute(insert(Collection).values(symbol=symbol, status="PENDING", initial_start=initial)
                         .on_conflict_do_nothing())
         session.execute(update(Collection).where(Collection.symbol == symbol, Collection.initial_start.is_(None))
@@ -153,19 +152,25 @@ def delete_watchlist(user_id: UUID):
 
 @app.get("/quotes/{symbol}/latest", response_model=LatestInfo,
          responses={202: {"description": "Chiusura attesa ancora in raccolta"}})
-def latest(symbol: str, refresh: bool = False, price_date: date | None = None):
+def latest(symbol: str, for_order: bool = False, price_date: date | None = None,
+           refresh: Annotated[bool, Query(deprecated=True)] = False):
     symbol = ticker(symbol)
     now = datetime.now(UTC)
     expected = expected_session(now)
-    if price_date is not None and (not refresh or price_date > expected):
-        raise HTTPException(status_code=422, detail="price_date requires refresh and an available session date")
+    exact = for_order or refresh
+    if price_date is not None and (
+        not exact or not CALENDAR.first_session.date() <= price_date <= expected
+        or not CALENDAR.is_session(price_date.isoformat())
+    ):
+        raise HTTPException(status_code=422, detail="price_date requires for_order and a past or due trading session")
     target = price_date or expected
-    if refresh:
-        collect(app.state.provider, app.state.key, symbol, now, refresh=True, timeout=REFRESH_TIMEOUT, price_date=target)
-    with transaction() as session:
-        bar = session.get(Bar, (symbol, target)) if refresh else last_bar(session, symbol)
+    with transaction() as session, session.begin():
+        bar = session.get(Bar, (symbol, target)) if exact else last_bar(session, symbol)
         if bar is None:
-            if refresh:
+            if exact and (price_date is not None or last_bar(session, symbol) is not None):
+                # Preserve the required session even if the last watcher removes the symbol.
+                session.execute(insert(RequiredPrice).values(symbol=symbol, price_date=target, requested_at=now)
+                                .on_conflict_do_nothing())
                 return JSONResponse(status_code=202, content={
                     "reason": "PRICE_PENDING",
                     "price_date": target.isoformat(),

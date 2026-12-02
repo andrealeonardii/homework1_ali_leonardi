@@ -18,7 +18,7 @@ const collectionLabels = {
   NOT_COLLECTED: ["In attesa", "wait"], UNKNOWN: ["Prezzo non leggibile", "bad"],
 };
 const reasons = {
-  NO_PRICE: "Nessuna chiusura disponibile per il titolo.",
+  NO_PRICE: "Il titolo non ha ancora una quotazione. Aggiungilo alla watchlist e attendi la raccolta programmata.",
   PRICE_PENDING: "Ordine in attesa della chiusura della seduta.",
   PORTFOLIO_NO_RESPONSE: "Portafoglio irraggiungibile durante la preparazione. L’ordine non è stato applicato.",
   INSUFFICIENT_CASH: "Saldo insufficiente.",
@@ -188,6 +188,7 @@ function renderWatchlist() {
   const rows = watchlist.map((item) => {
     const symbol = make("button", item.symbol, "click-symbol");
     symbol.type = "button";
+    symbol.disabled = !item.quote;
     symbol.setAttribute("aria-label", `Usa ${item.symbol} in un ordine`);
     symbol.addEventListener("click", () => selectSymbol(item.symbol));
     const price = item.quote ? [
@@ -195,7 +196,10 @@ function renderWatchlist() {
       make("small", date(item.quote.price_date), "note numeric"),
     ] : "—";
     const status = item.quoteError ? "UNKNOWN" : item.quote?.collection_status ?? item.collection_status;
-    const states = [badge(collectionLabels[status] ?? collectionLabels.UNKNOWN)];
+    const collection = status === "PENDING" && !item.has_history
+      ? ["Prima raccolta in attesa", "wait"]
+      : (collectionLabels[status] ?? collectionLabels.UNKNOWN);
+    const states = [badge(collection)];
     if (item.quote?.stale) states.push(make("small", "Chiusura precedente", "note warning"));
     const remove = button("Rimuovi", "quiet", () => removeSymbol(item.symbol, remove));
     remove.setAttribute("aria-label", `Rimuovi ${item.symbol} dalla watchlist`);
@@ -276,6 +280,7 @@ async function refresh() {
 }
 
 function switchView(newAccount, focus = true) {
+  if ($("delete-dialog").open) $("delete-dialog").close();
   account = newAccount;
   view += 1;
   sendingOrder = false;
@@ -373,14 +378,31 @@ $("logout").addEventListener("click", async () => {
   }
 });
 
-$("delete-account").addEventListener("click", async () => {
-  if (!account || (!account.deleting && !window.confirm(
-    "Eliminare il profilo e tutti i suoi ordini, le posizioni e la watchlist?",
-  ))) return;
+const deleteDialog = $("delete-dialog");
+const confirmDelete = $("confirm-delete");
+const cancelDelete = $("cancel-delete");
+
+$("delete-account").addEventListener("click", () => {
+  if (!account || deleteDialog.open) return;
+  $("delete-title").textContent = account.deleting
+    ? "Completare la cancellazione del profilo?"
+    : "Sei sicuro di voler eliminare il profilo?";
+  message("delete-message", "");
+  deleteDialog.showModal();
+});
+
+cancelDelete.addEventListener("click", () => deleteDialog.close());
+deleteDialog.addEventListener("cancel", (event) => {
+  if (confirmDelete.disabled) event.preventDefault();
+});
+
+confirmDelete.addEventListener("click", async () => {
+  if (!account || !deleteDialog.open || confirmDelete.disabled) return;
   const user = account.user_id;
   const current = view;
-  $("delete-account").disabled = true;
-  $("logout").disabled = true;
+  confirmDelete.disabled = true;
+  cancelDelete.disabled = true;
+  message("delete-message", "Cancellazione in corso…");
   const deleted = () => {
     for (const [id, order] of Object.entries(pending)) {
       if (order.user_id === user) delete pending[id];
@@ -402,10 +424,10 @@ $("delete-account").addEventListener("click", async () => {
     else if (error.status === 401) {
       switchView(null);
       message("login-message", errorText(error), true);
-    } else message("dashboard-message", errorText(error), true);
+    } else message("delete-message", errorText(error), true);
   } finally {
-    $("delete-account").disabled = false;
-    $("logout").disabled = false;
+    confirmDelete.disabled = false;
+    cancelDelete.disabled = false;
   }
 });
 
@@ -528,7 +550,7 @@ api("users/session").then((user) => switchView(user, false)).catch((error) => {
 
 setInterval(() => {
   if (account && !document.hidden && (orders.some((order) => automaticStatus.has(order.status)) ||
-      watchlist?.some((item) => ["PENDING", "DEFERRED"].includes(item.collection_status)))) {
+      watchlist?.some((item) => ["PENDING", "DEFERRED", "FAILED"].includes(item.collection_status)))) {
     refresh();
   }
 }, 8000);

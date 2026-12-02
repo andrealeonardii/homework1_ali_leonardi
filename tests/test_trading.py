@@ -33,8 +33,8 @@ class TradingTest(unittest.TestCase):
     def watch(self, user_id, symbol):
         return call("PUT", f"{MARKET}/users/{user_id}/watchlist/{symbol}")
 
-    def fresh_symbol(self, user_id):
-        symbol = f"TEST{uuid4().hex[:8].upper()}"
+    def fresh_symbol(self, user_id, prefix="TEST"):
+        symbol = f"{prefix}{uuid4().hex[:8].upper()}"
         self.assertEqual(self.watch(user_id, symbol)[0], 201)
         status, quote = eventually(
             lambda: call("GET", f"{MARKET}/quotes/{symbol}/latest"),
@@ -72,6 +72,57 @@ class TradingTest(unittest.TestCase):
         _, average = call("GET", f"{MARKET}/quotes/{symbol}/average?sessions=5")
         self.assertEqual((average["sessions_used"], average["average_close"]), (5, "100.00"))
         self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 1}))
+
+    @unittest.skipUnless(TEST_PROJECT, "Set TEST_COMPOSE_PROJECT to the isolated Compose test project")
+    def test_collection_only_in_daily_window_with_watchlist_cutoff(self):
+        subprocess.run(
+            ["docker", "compose", "-p", TEST_PROJECT, "exec", "-T", "market-data", "python", "-"],
+            input="""import os
+from datetime import UTC, datetime, timedelta
+from threading import Event
+from uuid import uuid4
+
+import httpx
+
+from app.collection import CALENDAR, COLLECTION_START, NEW_YORK, collect_batch, exchange_day, expected_session
+from app.db import Bar, Collection, Followed, transaction
+
+today = CALENDAR.date_to_session(exchange_day(datetime.now(UTC)).isoformat(), direction="next")
+first = CALENDAR.next_session(today)
+second = CALENDAR.next_session(first)
+batch = datetime.combine(first.date(), COLLECTION_START, NEW_YORK)
+tomorrow = datetime.combine(second.date(), COLLECTION_START, NEW_YORK)
+early, late = [f"SCHEDULE{uuid4().hex[:8].upper()}" for _ in range(2)]
+user = uuid4()
+minute = timedelta(minutes=1)
+with transaction() as session, session.begin():
+    for symbol, added in ((early, batch - minute), (late, batch + minute)):
+        session.add(Collection(symbol=symbol, status="PENDING", initial_start=expected_session(batch)))
+        session.add(Followed(symbol=symbol, user_id=user, followed_at=added))
+
+with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
+    key = os.environ["TWELVE_DATA_API_KEY"]
+    def run(now):
+        collect_batch(Event(), provider, key, lambda: now)
+
+    def calls(symbol):
+        return provider.get(f"/calls/{symbol}").json()["calls"]
+
+    run(batch - minute)
+    assert calls(early) == calls(late) == 0
+    run(batch + 2 * minute)
+    assert (calls(early), calls(late)) == (1, 0)
+    run(batch + 3 * minute)
+    assert (calls(early), calls(late)) == (1, 0)
+    run(batch + timedelta(hours=3))
+    assert calls(late) == 0
+    run(tomorrow)
+    assert calls(late) == 1
+    with transaction() as session:
+        assert session.get(Bar, (late, expected_session(tomorrow))) is not None
+""",
+            text=True, check=True, timeout=20,
+        )
 
     @unittest.skipUnless(TEST_PROJECT, "Set TEST_COMPOSE_PROJECT to the isolated Compose test project")
     def test_collection_recovers_an_intermediate_session(self):
@@ -176,10 +227,10 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         ])
         order = self.order(user, symbol, "BUY", 1)
         status, result = self.post_order(order)
-        self.assertEqual((status, result["status"], result["reason"]), (202, "PENDING", "PRICE_PENDING"))
-        self.assertIn("pending_price_date", result)
+        self.assertEqual((status, result["status"], result["reason"]), (201, "REJECTED", "NO_PRICE"))
+        self.assertNotIn("pending_price_date", result)
         self.assertNotIn("price", result)
-        self.assertEqual(self.post_order(order), (202, result))
+        self.assertEqual(self.post_order(order), (200, result))
         self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 1}))
         self.assert_wallet(user, "10000.00", {})
 
@@ -192,9 +243,11 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
                  "python", "-", symbol, step],
                 input="""import os
 import sys
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
 import httpx
+from sqlalchemy.dialects.postgresql import insert
 from app.collection import CALENDAR, collect, expected_session
+from app.db import RequiredPrice, transaction
 
 symbol, step = sys.argv[1:]
 target = expected_session(datetime.now(UTC))
@@ -204,9 +257,13 @@ if step == "prior":
     target = CALENDAR.previous_session(target.isoformat()).date()
 else:
     day = CALENDAR.next_session(publication).date()
+simulated = datetime.combine(day, time(12), UTC)
+if step == "prior":
+    with transaction() as session, session.begin():
+        session.execute(insert(RequiredPrice).values(symbol=symbol, price_date=target,
+                        requested_at=simulated - timedelta(minutes=1)).on_conflict_do_nothing())
 with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
-    collect(provider, os.environ["TWELVE_DATA_API_KEY"], symbol,
-            datetime.combine(day, time(12), UTC), refresh=True, price_date=target)
+    collect(provider, os.environ["TWELVE_DATA_API_KEY"], symbol, simulated, watched=False)
 """,
                 text=True, check=True, timeout=15,
             )
@@ -218,6 +275,11 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         self.assertTrue(previous["stale"])
         provider_state = f"{PROVIDER}/unavailable/{symbol}"
         self.assertEqual(call("PUT", provider_state)[0], 200)
+        self.assertEqual(self.watch(user, symbol)[0], 201)
+        watch_url = f"{MARKET}/users/{user}/watchlist"
+        _, watchlist = eventually(lambda: call("GET", watch_url),
+                                   lambda reply: reply[1]["items"][0]["collection_status"] == "FAILED")
+        self.assertEqual(watchlist["items"][0]["collection_status"], "FAILED")
         order = self.order(user, symbol, "BUY", 1)
         url = f"{ORDERS}/orders/{order['order_id']}"
         status, pending = self.post_order(order)
@@ -225,6 +287,7 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         self.assertGreater(pending["pending_price_date"], previous["price_date"])
         self.assert_wallet(user, "10000.00", {})
 
+        self.assertEqual(call("DELETE", f"{watch_url}/{symbol}")[0], 204)
         self.assertEqual(call("DELETE", provider_state)[0], 200)
         self.assertEqual(self.post_order(order), (202, pending))
         self.assertEqual(call("GET", f"{PROVIDER}/calls/{symbol}"), (200, {"calls": 2}))
@@ -236,7 +299,7 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
 
     def test_two_lost_preparation_responses_fail_without_debit(self):
         user = self.register()
-        symbol = f"PREPFAIL{uuid4().hex[:8].upper()}"
+        symbol, _ = self.fresh_symbol(user, "PREPFAIL")
         order = self.order(user, symbol, "BUY", 2)
         status, result = self.post_order(order)
         self.assertEqual((status, result["status"], result["reason"]), (201, "FAILED", "PORTFOLIO_NO_RESPONSE"))
@@ -246,7 +309,7 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
 
     def test_one_lost_preparation_response_retries_and_executes_once(self):
         user = self.register()
-        symbol = f"PREPRETRY{uuid4().hex[:8].upper()}"
+        symbol, _ = self.fresh_symbol(user, "PREPRETRY")
         order = self.order(user, symbol, "BUY", 2)
         status, result = self.post_order(order)
         self.assertEqual((status, result["status"]), (201, "EXECUTED"))
@@ -255,7 +318,7 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
 
     def test_lost_commit_response_recovers_without_second_debit(self):
         user = self.register()
-        symbol = f"COMMITRETRY{uuid4().hex[:8].upper()}"
+        symbol, _ = self.fresh_symbol(user, "COMMITRETRY")
         order = self.order(user, symbol, "BUY", 2)
         status, result = self.post_order(order)
         self.assertIn((status, result["status"]), {(202, "COMMITTING"), (201, "EXECUTED")})
@@ -275,7 +338,7 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         self.assertTrue(all(body == replies[0][1] for _, body in replies))
         self.assert_wallet(user, "9800.00", {symbol: 2})
 
-    def test_orders_recover_missing_session_without_refreshing_plain_reads(self):
+    def test_orders_do_not_request_prices_outside_the_collection(self):
         user = self.register()
         symbol = f"DIRECT{uuid4().hex[:8].upper()}"
         url = f"{MARKET}/quotes/{symbol}/latest"
@@ -286,13 +349,11 @@ with httpx.Client(base_url=os.environ["TWELVE_DATA_URL"]) as provider:
         requests = [self.order(user, symbol, "BUY", 1) for _ in range(3)]
         with ThreadPoolExecutor(max_workers=3) as executor:
             replies = list(executor.map(self.post_order, requests))
-        self.assertEqual([(status, body["status"]) for status, body in replies], [(201, "EXECUTED")] * 3)
-        status, quote = call("GET", url)
-        self.assertEqual(status, 200)
-        self.assertFalse(quote["stale"])
-        self.assertTrue(all(body["price_date"] == quote["price_date"] for _, body in replies))
-        self.assertEqual(call("GET", provider_calls), (200, {"calls": 1}))
-        self.assert_wallet(user, "9700.00", {symbol: 3})
+        self.assertEqual([(status, body["status"], body["reason"]) for status, body in replies],
+                         [(201, "REJECTED", "NO_PRICE")] * 3)
+        self.assertEqual(call("GET", f"{url}?refresh=true"), (404, {"reason": "NO_PRICE"}))
+        self.assertEqual(call("GET", provider_calls), (200, {"calls": 0}))
+        self.assert_wallet(user, "10000.00", {})
 
     def test_cascade_removes_user_data_and_retains_shared_quotes(self):
         user, other = self.register(), self.register()

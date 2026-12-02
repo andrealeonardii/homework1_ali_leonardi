@@ -22,8 +22,10 @@ La scelta segue il PDF e offre una quota giornaliera più ampia di Alpha Vantage
 
 ## Raccolta e prezzi consultabili
 
-- Quando si inizia a seguire un titolo, recuperare lo storico degli ultimi **30 giorni di calendario** e riusare le sedute già salvate. Una chiamata può ottenere tutte le sedute richieste per il simbolo.
-- Aggiornare i simboli seguiti una volta al giorno dopo che Twelve Data rende disponibili i dati di fine giornata. Usare il fuso `America/New_York` e recuperare eventuali sedute mancanti alla raccolta successiva. Salvare un solo record per simbolo e data di seduta e condividere i prezzi tra le watchlist.
+Il 2 dicembre 2026 il gruppo ha approvato **un ciclo alle 00:15 di New York nei giorni di borsa**, successivo alla pubblicazione Twelve Data da mezzanotte. È stata valutata anche una raccolta alle 23:00 italiane, che avrebbe usato l'ultima chiusura già disponibile con ulteriore attesa nella stessa giornata di pubblicazione. Il ciclo delle 00:15 riduce l'attesa e segue calendario e fuso della borsa. Le chiamate di uno stesso ciclo possono essere scaglionate fino alle 02:15 per rispettare la quota. [Pubblicazione delle chiusure USA](https://support.twelvedata.com/en/articles/9935903-us-equities-market-data)
+
+- Un titolo aggiunto entra subito in watchlist. Il recupero dei primi **30 giorni di calendario** avviene nel ciclo successivo all'aggiunta. Le sedute già salvate sono condivise tra utenti.
+- Il ciclo aggiorna i simboli distinti seguiti all'inizio della finestra e recupera le date necessarie agli ordini pendenti. Se lo stack è spento per tutta la finestra, il ciclo successivo recupera le sedute mancanti. Le righe OHLCV sono uniche per simbolo e data.
 - Limitare la raccolta e il recupero dello storico ai crediti disponibili. `/time_series` costa un credito per simbolo anche se si chiedono più sedute. Un aggiornamento di dieci simboli distinti costa dieci crediti e va distribuito su almeno due finestre di un minuto nel piano Basic. Quando la quota è esaurita, rimandare i simboli rimanenti. [Crediti Twelve Data](https://support.twelvedata.com/en/articles/5615854-credits)
 - Rendere consultabili l'ultima chiusura con la sua data e la media delle chiusure delle ultime N sedute disponibili. Se la raccolta fallisce, mostrare la data dell'ultimo prezzo salvato e lo stato della raccolta.
 
@@ -33,9 +35,11 @@ Un membro del gruppo ha approvato in conversazione il 28 novembre 2026 le API de
 
 ## Quotazione per un nuovo ordine
 
+**Decisione del 2 dicembre 2026.** La watchlist e gli ordini non avviano chiamate a Twelve Data. Se manca qualunque quotazione, `orders` rifiuta l'ordine con `NO_PRICE`, come previsto dalla consegna. Per un titolo già quotato, se dopo l'orario programmato manca la nuova chiusura attesa, l'ordine resta `PENDING` con quella data. La raccolta programmata recupera il prezzo anche se il titolo esce dall'ultima watchlist. Il gruppo ha sostituito il recupero su richiesta con il ciclo condiviso per rendere prevedibili frequenza e crediti.
+
 **Chiarimento del docente riportato dal gruppo il 30 novembre 2026.** Se fallisce la raccolta della chiusura attesa, gli ordini che dipendono da quella quotazione restano `PENDING`. Alla successiva giornata di pubblicazione la raccolta riprova a ottenere la seduta mancante. Quando la chiusura è disponibile, `orders` applica automaticamente l'ordine a quel prezzo, con i normali controlli di saldo e quantità. Conserva la data attesa fin da quando l'ordine entra in attesa. Il client può vedere la chiusura precedente nella watchlist, con data e indicazione di prezzo datato.
 
-La decisione sostituisce il ripiego sul prezzo precedente. Quel ripiego dava una risposta immediata; l'attesa consente di usare la quotazione effettiva della seduta prevista. Il PDF prevede il rifiuto se non esiste alcun prezzo. Il chiarimento disciplina il caso in cui manca temporaneamente una chiusura per un problema di raccolta e l'ordine aspetta quel dato. [Contratto di recupero](../progettazione/contratti-watchlist-prezzi.md#recupero-allinserimento-dellordine)
+L'attesa consente di usare la quotazione effettiva della seduta prevista. [Contratto del prezzo per un ordine](../progettazione/contratti-watchlist-prezzi.md#prezzo-per-un-ordine)
 
 ### Storico della decisione del 28 novembre
 
@@ -47,4 +51,4 @@ Il 28 novembre 2026 un membro del gruppo ha confermato in conversazione che `ord
 
 ## Conseguenze e verifica
 
-Provare una raccolta fallita con e senza una chiusura precedente. Verificare che l'ordine resti `PENDING` senza modifiche al portafoglio, che i reinvii durante lo stesso giorno di pubblicazione non ripetano la chiamata al provider, e che la chiusura effettiva faccia ripartire l'ordine senza un nuovo invio del client. Provare due utenti sullo stesso simbolo e verificare l'unicità delle sedute e il rispetto delle quote della chiave.
+Verificare il rifiuto senza alcuna chiusura e l'attesa con chiusura precedente dopo un guasto. Provare che gli ordini consumino zero crediti e che chiusure e storico siano raccolti solo nella finestra programmata. Provare due utenti sullo stesso simbolo e il recupero di un ordine pendente dopo la rimozione dalla watchlist.

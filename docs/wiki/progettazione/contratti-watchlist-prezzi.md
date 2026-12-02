@@ -1,6 +1,6 @@
 # Contratti di watchlist e dati di mercato
 
-**Contratti approvati il 28 novembre 2026 e aggiornati il 30 novembre.** [Decisione sui dati di mercato](../decisioni/dati-mercato.md)
+**Contratti aggiornati il 2 dicembre 2026.** [Decisione sui dati di mercato](../decisioni/dati-mercato.md)
 
 ## Watchlist
 
@@ -19,7 +19,7 @@ La coppia `(user_id, symbol)` identifica una sola voce. Se serve lo storico, sal
 | Chiamata su market-data | Risposta |
 | --- | --- |
 | `GET /quotes/{symbol}/latest` | Restituisce `200` con `symbol`, `close`, `price_date`, `collection_status` e `stale`. `404 NO_PRICE` se manca una chiusura salvata. |
-| `GET /quotes/{symbol}/latest?refresh=true` | Chiamata di `orders`. Restituisce `200` solo per la chiusura della seduta attesa. Se manca restituisce `202 PRICE_PENDING` con `price_date`. Per riprendere un ordine pendente usare `&price_date=YYYY-MM-DD` con la data già registrata, al massimo la seduta attesa odierna. |
+| `GET /quotes/{symbol}/latest?for_order=true` | Restituisce `200` per la seduta attesa, `404 NO_PRICE` se il titolo non ha quotazioni o `202 PRICE_PENDING` con `price_date` se manca solo la seduta richiesta. Per riprendere un ordine in attesa, passare la data già registrata con `&price_date=YYYY-MM-DD`. `refresh=true` è un alias deprecato con lo stesso comportamento. |
 | `GET /quotes/{symbol}/history?start_date=2026-11-02&end_date=2026-11-27` | `200` con `symbol`, `collection_status` e `items`. L'intervallo include entrambe le date. Ogni voce contiene `price_date`, `open`, `high`, `low`, `close` e `volume`. Una finestra senza sedute salvate restituisce una lista vuota. |
 | `GET /quotes/{symbol}/average?sessions=5` | `200` con `symbol`, `average_close`, `sessions_requested`, `sessions_used`, `start_date`, `end_date` e `collection_status`. Calcola la media sulle ultime sedute disponibili fino al numero richiesto. `404 NO_PRICE` quando mancano sedute. |
 
@@ -27,28 +27,25 @@ Le risposte usano date di seduta `YYYY-MM-DD`, prezzi come stringhe decimali in 
 
 `collection_status` vale `NOT_COLLECTED` per simboli mai richiesti, `PENDING` se la raccolta è in attesa o in corso, `OK` dopo il completamento, `DEFERRED` se la quota ne impone il rinvio e `FAILED` dopo un errore di raccolta. `has_history` indica la presenza di dati già salvati. Se esiste una chiusura precedente, `latest` la restituisce con la sua data anche dopo un errore di raccolta.
 
-`stale` vale `true` quando l'ultima chiusura salvata precede l'ultima seduta attesa. La seduta attesa segue il calendario di borsa e l'orario di disponibilità di Twelve Data nel fuso `America/New_York`. Il confronto si fa alla lettura. Se una raccolta è saltata, si può quindi avere `collection_status=OK` dall'ultima raccolta riuscita e `stale=true` per il prezzo datato.
+`stale` vale `true` quando l'ultima chiusura salvata precede la seduta attesa dal ciclo già scattato. Alle 00:15 di New York di ogni giorno di borsa la seduta attesa diventa quella precedente. Se una raccolta è saltata, si può avere `collection_status=OK` dall'ultima raccolta riuscita e `stale=true`.
 
 ## Raccolta e recupero
 
-1. Al primo seguito di un simbolo, recuperare le sedute degli ultimi 30 giorni di calendario a New York. Una raccolta già completata per lo stesso intervallo serve anche gli utenti successivi.
-2. Una volta al giorno, dopo la disponibilità dei dati di fine giornata del provider, raccogliere i simboli distinti presenti nelle watchlist. Calcolare le finestre di raccolta nel fuso `America/New_York`. Usare `GET /time_series` di Twelve Data con `symbol`, `interval=1day` e i parametri di data per recuperare le sedute mancanti. La chiave API proviene dalla configurazione d'ambiente. [Parametri dello storico](https://support.twelvedata.com/en/articles/5214728-getting-historical-data)
+1. Al primo seguito di un simbolo, pianificare le sedute degli ultimi 30 giorni di calendario a New York. I titoli aggiunti dopo l'inizio del ciclo aspettano il ciclo successivo. Lo storico già presente si può consultare subito.
+2. Alle 00:15 nei giorni di borsa iniziare un solo ciclo, condiviso tra watchlist e sedute richieste dagli ordini pendenti. Le chiamate a Twelve Data si svolgono nella finestra 00:15–02:15 `America/New_York`. Usare `GET /time_series` con `interval=1day` e l'intervallo delle sedute necessarie per simbolo. [Parametri dello storico](https://support.twelvedata.com/en/articles/5214728-getting-historical-data)
 3. Inserire o aggiornare le sedute per `(symbol, price_date)`. Confrontare le sedute salvate con il calendario di borsa e avanzare la copertura fino alla prima lacuna. Una risposta parziale conserva le barre ricevute e lascia la prima seduta mancante da recuperare. Al riavvio il servizio verifica anche la copertura registrata dai volumi precedenti. Il salvataggio produce una sola riga per seduta e simbolo.
-4. Condividere la quota tra import iniziali, raccolta giornaliera e recuperi per gli ordini. Con `/time_series` si spende un credito per simbolo anche in una richiesta con più titoli. Sul piano Basic, se il contatore locale raggiunge 8 crediti al minuto o 800 al giorno, rinviare le chiamate ancora da inviare con `DEFERRED` fino al rinnovo. Se una richiesta già inviata riceve `429`, registrare il fallimento per il simbolo e bloccare nuove chiamate fino al rinnovo. [Crediti Twelve Data](https://support.twelvedata.com/en/articles/5615854-credits) · [Piano Basic](https://twelvedata.com/pricing)
+4. Con `/time_series` si spende un credito per simbolo anche per un intervallo con più sedute. Il contatore condiviso rinvia con `DEFERRED` le chiamate ancora da inviare quando si raggiungono 8 crediti al minuto o 800 al giorno. Riprende al rinnovo durante la finestra o nel ciclo seguente. Un `429` da Twelve Data segna il fallimento del simbolo e sospende le chiamate fino al rinnovo. [Crediti Twelve Data](https://support.twelvedata.com/en/articles/5615854-credits)
 
-### Recupero all'inserimento dell'ordine
+### Prezzo per un ordine
 
-1. Quando deve associare il prezzo a un nuovo ordine, `orders` invia `GET /quotes/{symbol}/latest?refresh=true` a `market-data`. Se l'ultima seduta attesa è già presente, viene restituita senza richiedere dati al provider.
-2. Se manca la seduta attesa e la raccolta del simbolo non è già fallita nello stesso giorno di pubblicazione, `market-data` può richiederla a Twelve Data entro i limiti di quota e timeout. I tentativi concorrenti per lo stesso simbolo condividono il recupero.
-3. Un errore di raccolta lascia `202 PRICE_PENDING` con la data della seduta attesa. `orders` conserva quella data in `pending_price_date` e riprova automaticamente. Dopo un errore il provider viene contattato di nuovo dalla successiva giornata di pubblicazione. La lettura ordinaria può continuare a mostrare la chiusura precedente con `stale=true`.
-4. Quando è disponibile la chiusura di quella seduta, `orders` la fissa per preparazione e conferma. Vale anche se nel frattempo è arrivata una seduta più recente o il titolo è uscito dalla watchlist. [Contratto degli ordini](contratti-ordini.md#regole-per-i-tentativi)
-
-Nel computo della quota includere raccolta giornaliera, import iniziali e tentativi su richiesta effettivamente inviati. Per esempio, dieci simboli raccolti e due recuperi su richiesta aggiuntivi consumano dodici crediti.
+1. `orders` legge il prezzo con `for_order=true`. La consultazione per un nuovo ordine privo di qualunque prezzo restituisce `404 NO_PRICE`.
+2. Quando è presente uno storico ma manca la seduta attesa, `market-data` registra la seduta da raccogliere e restituisce `202 PRICE_PENDING`. Il client può continuare a consultare l'ultima chiusura salvata con la relativa data.
+3. `orders` conserva `pending_price_date` e ripete la lettura locale. Quando il ciclo recupera la seduta richiesta, `orders` fissa prezzo e data per preparazione e conferma. La data richiesta resta recuperabile anche se il simbolo esce dalla watchlist. [Contratto degli ordini](contratti-ordini.md#regole-per-i-tentativi)
 
 ## Scenari da verificare
 
 - Due utenti aggiungono contemporaneamente lo stesso titolo. Entrambe le associazioni sono presenti con un solo recupero dello storico.
-- La prima raccolta fallisce. La watchlist mostra `FAILED` e `has_history=false`. Dopo il recupero, le API restituiscono le sedute senza doppioni.
+- Prima della raccolta, un titolo nuovo è visibile e l'ordine riceve `NO_PRICE`. Se il primo ciclo fallisce, la watchlist mostra `FAILED` e `has_history=false`. Dopo il recupero, le API restituiscono le sedute senza doppioni.
 - Un aggiornamento salta dopo che il titolo ha già uno storico. `latest` restituisce il vecchio prezzo con la data corretta. La raccolta successiva recupera le sedute perse.
 - La risposta contiene la prima e l'ultima seduta attese e lascia una lacuna in mezzo. La raccolta successiva riparte dalla lacuna e conserva una sola riga per seduta.
 - Manca la chiusura attesa quando arriva un nuovo ordine. Dopo il fallimento della raccolta l'ordine resta `PENDING`, anche se esiste una chiusura precedente. Al recupero della seduta attesa l'ordine riprende senza intervento del client.

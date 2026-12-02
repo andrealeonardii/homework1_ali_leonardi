@@ -128,5 +128,14 @@
     </section>
     <noscript>Attiva JavaScript per usare il portafoglio dal browser.</noscript>
   </main>
+  <dialog id="delete-dialog" class="confirmation-dialog" aria-labelledby="delete-title" aria-describedby="delete-description">
+    <h2 id="delete-title">Sei sicuro di voler eliminare il profilo?</h2>
+    <p id="delete-description">Il profilo, il saldo virtuale, le posizioni, gli ordini e la watchlist saranno eliminati definitivamente.</p>
+    <p id="delete-message" class="message" role="status"></p>
+    <div class="confirmation-actions">
+      <button id="cancel-delete" class="button secondary" type="button" autofocus>Annulla</button>
+      <button id="confirm-delete" class="button destructive" type="button">Preleva tutto ed elimina</button>
+    </div>
+  </dialog>
 </body>
 </html>

@@ -113,7 +113,7 @@ def quote(symbol, deadline, pending_price_date=None):
     timeout = time_left(deadline)
     if not timeout:
         raise httpx.TimeoutException("Order time budget exhausted")
-    params = {"refresh": "true"}
+    params = {"for_order": "true"}
     if pending_price_date is not None:
         params["price_date"] = pending_price_date.isoformat()
     reply = app.state.market.get(f"/quotes/{symbol}/latest", params=params, timeout=timeout)

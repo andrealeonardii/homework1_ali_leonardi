@@ -16,10 +16,14 @@ services:
     depends_on:
       - portfolio
   market-data:
+    command: [python, /app/test_collection_clock.py]
+    volumes:
+      - ./tests/market_data_fixture.py:/app/test_collection_clock.py:ro
     environment:
       TWELVE_DATA_URL: http://test-provider:8005
       TWELVE_DATA_API_KEY: fixture-key
       COLLECTION_POLL_SECONDS: "0.5"
+      MARKET_TEST_OPEN_WINDOW: ${MARKET_TEST_OPEN_WINDOW:-0}
       TWELVE_DATA_MINUTE_LIMIT: "120"
   test-provider:
     image: python:3.11-slim

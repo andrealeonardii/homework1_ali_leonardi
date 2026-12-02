@@ -1,21 +1,22 @@
 import logging
 import os
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
-from time import monotonic, sleep
 from zoneinfo import ZoneInfo
 
 import exchange_calendars
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from app.db import Bar, Collection, Credits, Followed, transaction
+from app.db import Bar, Collection, Credits, Followed, RequiredPrice, transaction
 
 CALENDAR = exchange_calendars.get_calendar("XNYS")
 NEW_YORK = ZoneInfo("America/New_York")
 MINUTE_LIMIT = int(os.environ.get("TWELVE_DATA_MINUTE_LIMIT", "8"))
 DAY_LIMIT = int(os.environ.get("TWELVE_DATA_DAY_LIMIT", "800"))
+COLLECTION_START = time(0, 15)
+COLLECTION_WINDOW = timedelta(hours=2)
 LOG = logging.getLogger("uvicorn.error")
 
 
@@ -24,9 +25,19 @@ def exchange_day(now):
 
 
 def expected_session(now):
-    # Twelve Data publishes a US session from midnight ET on the next trading day.
-    trading_day = CALENDAR.date_to_session(exchange_day(now).isoformat(), direction="previous")
+    local = now.astimezone(NEW_YORK)
+    trading_day = CALENDAR.date_to_session(local.date().isoformat(), direction="previous")
+    if trading_day.date() == local.date() and local.time() < COLLECTION_START:
+        trading_day = CALENDAR.previous_session(trading_day)
     return CALENDAR.previous_session(trading_day).date()
+
+
+def collection_window(now):
+    local = now.astimezone(NEW_YORK)
+    start = datetime.combine(local.date(), COLLECTION_START, NEW_YORK)
+    if start <= local < start + COLLECTION_WINDOW and CALENDAR.is_session(local.date().isoformat()):
+        return start
+    return None
 
 
 def last_bar(session, symbol):
@@ -150,73 +161,89 @@ def save_bars(session, bars):
     ))
 
 
-def collect(provider, key, symbol, now, *, refresh=False, timeout=5, price_date=None):
+def collect(provider, key, symbol, now, *, watched=True, batch_start=None, timeout=5):
     if not key:
         return
     expected = expected_session(now)
-    deadline = monotonic() + timeout
     with transaction() as session, session.begin():
-        # Only one collector per symbol, including across replicas. Reads can use the stored price.
         lock = select(func.pg_try_advisory_xact_lock(func.hashtext(symbol)))
-        while not session.scalar(lock):
-            # Concurrent quote requests share the first result, within their own budgets.
-            remaining = deadline - monotonic()
-            if not refresh or remaining <= 0:
-                return
-            sleep(min(0.02, remaining))
+        if not session.scalar(lock):
+            return
         session.execute(insert(Collection).values(symbol=symbol, status="PENDING").on_conflict_do_nothing())
         state = session.get(Collection, symbol)
         if state.failed_for is not None and state.failed_for >= expected:
             return
         if state.deferred_until and state.deferred_until > now:
             return
-        if refresh:
-            start = end = price_date or expected
-            if session.get(Bar, (symbol, end)) or (state.refresh_after and state.refresh_after > now):
-                return
-        else:
-            if state.initial_start is None:
-                return
-            if state.covered_through is not None and state.covered_through >= expected:
-                return
-            start = state.initial_start if state.covered_through is None else state.covered_through + timedelta(days=1)
-            end = min(expected, start + timedelta(days=364))
-
-        remaining = deadline - monotonic()
-        if remaining <= 0:
+        # A saved bar satisfies the request even if it arrived before the request was recorded.
+        session.execute(delete(RequiredPrice).where(
+            RequiredPrice.symbol == symbol, select(Bar.price_date).where(
+                Bar.symbol == RequiredPrice.symbol, Bar.price_date == RequiredPrice.price_date,
+            ).exists(),
+        ))
+        needed = list(session.scalars(select(RequiredPrice.price_date).where(
+            RequiredPrice.symbol == symbol, RequiredPrice.price_date <= expected,
+            RequiredPrice.requested_at <= (batch_start or now),
+        ).order_by(RequiredPrice.price_date)))
+        history_start = None
+        if watched and state.initial_start is not None:
+            if state.covered_through is None:
+                history_start = state.initial_start
+            elif state.covered_through < expected:
+                history_start = state.covered_through + timedelta(days=1)
+        if not needed and history_start is None:
             return
-        status, until, bars = fetch(provider, key, symbol, start, end, remaining)
+        start = min(needed + ([history_start] if history_start is not None else []))
+        end = min(expected if history_start is not None else needed[-1], start + timedelta(days=364))
+        status, until, bars = fetch(provider, key, symbol, start, end, timeout)
         save_bars(session, bars)
         if status == "OK":
             missing = first_missing_session(session, symbol, start, end)
             if missing is not None:
                 status = "FAILED"
                 LOG.warning("Twelve Data left a gap for %s on %s", symbol, missing)
-            if not refresh:
-                state.covered_start = state.covered_start or start
-                state.covered_through = end if missing is None else missing - timedelta(days=1)
-        if not (refresh and status == "OK" and state.initial_start is not None
-                and (state.covered_through is None or state.covered_through < expected)):
-            state.status = status
+            if history_start is not None and history_start <= end:
+                history_missing = missing if start == history_start else first_missing_session(
+                    session, symbol, history_start, end,
+                )
+                state.covered_start = state.covered_start or history_start
+                state.covered_through = end if history_missing is None else history_missing - timedelta(days=1)
+        if bars:
+            session.execute(delete(RequiredPrice).where(
+                RequiredPrice.symbol == symbol,
+                RequiredPrice.price_date.in_([bar["price_date"] for bar in bars]),
+            ))
+        state.status = status
         state.deferred_until = until
         if status == "FAILED":
             state.failed_for = expected
-        if refresh:
-            state.refresh_after = now + timedelta(minutes=1)
         elif status == "OK":
             state.failed_for = None
         LOG.info("Collection %s for %s (%s to %s)", status, symbol, start, end)
 
 
+def collect_batch(stop, provider, key, clock):
+    now = clock()
+    batch = collection_window(now)
+    if not key or batch is None:
+        return
+    with transaction() as session:
+        watched = set(session.scalars(select(Followed.symbol).where(or_(
+            Followed.followed_at.is_(None), Followed.followed_at <= batch,
+        )).distinct()))
+        requested = set(session.scalars(select(RequiredPrice.symbol).where(
+            RequiredPrice.requested_at <= batch,
+        ).distinct()))
+    for symbol in sorted(watched | requested):
+        if stop.is_set() or collection_window(clock()) is None:
+            break
+        collect(provider, key, symbol, now, watched=symbol in watched, batch_start=batch)
+
+
 def worker(stop, provider, key, interval):
     while not stop.is_set():
         try:
-            with transaction() as session:
-                symbols = list(session.scalars(select(Followed.symbol).distinct().order_by(Followed.symbol)))
-            for symbol in symbols:
-                if stop.is_set():
-                    return
-                collect(provider, key, symbol, datetime.now(UTC))
+            collect_batch(stop, provider, key, lambda: datetime.now(UTC))
         except Exception:
             LOG.exception("Daily collection interrupted")
         stop.wait(interval)

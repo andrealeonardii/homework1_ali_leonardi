@@ -27,11 +27,11 @@ Su un host Docker con le reti automatiche esaurite, verificare che le sottoreti 
 
 Creare e verificare un account Twelve Data, poi copiare la chiave API dal dashboard in `TWELVE_DATA_API_KEY` nel file locale `.env`. Il file è escluso da Git. Avviare lo stack con `compose.yaml`. L'override `tests/compose.yaml` configura il provider simulato. Usare progetti Compose distinti per la demo simulata e lo stack con prezzi reali, così ogni fonte usa i propri volumi. [Guida ufficiale alla chiave API](https://twelvedata.com/docs/introduction/libraries)
 
-Al primo titolo aggiunto alla watchlist, `market-data` raccoglie lo storico recente. Poi recupera le chiusure dopo la pubblicazione, da mezzanotte a New York nella seduta di borsa successiva. Le richieste al provider sono condivise tra utenti che seguono lo stesso simbolo. Per verificare la prima raccolta, aggiungere `AAPL` e consultare data, prezzo e stato della raccolta nella watchlist. [Disponibilità delle chiusure USA](https://support.twelvedata.com/en/articles/9935903-us-equities-market-data)
+`market-data` raccoglie le chiusure dei titoli seguiti alle **00:15 di New York nei giorni di borsa**. La finestra arriva fino alle 02:15 per distribuire le chiamate secondo la quota. Un simbolo nuovo compare subito in watchlist e il ciclo successivo ne recupera lo storico recente. Consultazioni e ordini usano i dati di `market-data` senza consumare crediti Twelve Data. [Disponibilità delle chiusure USA](https://support.twelvedata.com/en/articles/9935903-us-equities-market-data)
 
 ## Interfaccia web facoltativa
 
-Dopo aver avviato i servizi con Compose, eseguire `python3 ui/serve.py` sullo stesso host e aprire `http://127.0.0.1:8080`. In **Crea un account** inserire nome, cognome, email e password di almeno otto caratteri. Dopo l'accesso, la demo mostra il portafoglio, la watchlist e gli ordini. **Esci** revoca la sessione. **Elimina profilo** avvia la cancellazione a cascata, con un pulsante per riprenderla se un servizio è temporaneamente indisponibile. La demo controlla la sessione per le richieste legate all'utente.
+Dopo aver avviato i servizi con Compose, eseguire `python3 ui/serve.py` sullo stesso host e aprire `http://127.0.0.1:8080`. In **Crea un account** inserire nome, cognome, email e password di almeno otto caratteri. Dopo l'accesso, la demo mostra il portafoglio, la watchlist e gli ordini. **Esci** revoca la sessione. **Elimina profilo** apre la schermata di conferma. **Preleva tutto ed elimina** avvia la cancellazione a cascata, con un pulsante per riprenderla se un servizio è temporaneamente indisponibile. La demo controlla la sessione per le richieste legate all'utente.
 
 Il server della UI ascolta solo sulla macchina locale. Se i servizi sono su un host remoto, aprire la pagina da una porta `8080` inoltrata verso quell'host. Usare `--port` per cambiare la porta della UI. Se le porte delle API differiscono da quelle predefinite, passare al comando gli stessi valori di `USERS_PORT`, `PORTFOLIO_PORT`, `ORDERS_PORT` e `MARKET_DATA_PORT` usati da Compose.
 
@@ -53,7 +53,7 @@ curl -fsS http://localhost:8004/quotes/AAPL/latest
 curl -fsS 'http://localhost:8004/quotes/AAPL/average?sessions=5'
 ```
 
-Il recupero dello storico avviene dopo il `PUT` e il suo stato è consultabile nella watchlist. Se manca la chiusura attesa, il nuovo ordine resta `PENDING` con `pending_price_date`. Dopo un fallimento di raccolta, il recupero dal provider riprende alla successiva giornata di pubblicazione. L'ordine riparte automaticamente con la chiusura della seduta registrata. Generare un UUID e conservarlo per eventuali reinvii.
+Al `PUT` il titolo appare subito nella watchlist. Se non ha ancora quotazioni, l'ordine è `REJECTED` con `NO_PRICE`. Dopo la prima raccolta, quando manca la nuova chiusura attesa, un ordine resta `PENDING` con `pending_price_date` fino al suo recupero programmato. Generare un UUID e conservarlo per eventuali reinvii.
 
 ```sh
 order_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
@@ -70,16 +70,16 @@ Se entrambi i tentativi di preparazione gRPC terminano senza risposta, l'ordine 
 
 La cancellazione richiede la sessione del titolare e risponde `204` al completamento. Se risponde `202`, un nuovo `DELETE` con la sessione riprende l'operazione. Il logout usa `DELETE /session`, con lo stesso cookie. [Contratti HTTP e gRPC](docs/wiki/README.md#progettazione)
 
-I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s per il budget delle chiamate del flusso), `MARKET_REFRESH_TIMEOUT_SECONDS` (0,55 s per il recupero su richiesta), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). L'intervallo tra le scansioni degli ordini si configura con `PENDING_ORDER_POLL_SECONDS` (5 s). I limiti di raccolta sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
+I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s per il budget delle chiamate del flusso), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). L'intervallo tra le scansioni degli ordini si configura con `PENDING_ORDER_POLL_SECONDS` (5 s). I limiti di raccolta sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
 
 ## Prove di integrazione
 
 Usare un progetto Compose separato per le prove. Il provider nella configurazione di test restituisce prezzi deterministici e permette di eseguire i test senza una chiave Twelve Data. Fermare prima eventuali servizi sulle stesse porte o configurare porte alternative.
 
 ```sh
-docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml up -d --build --wait
+MARKET_TEST_OPEN_WINDOW=1 docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml up -d --build --wait
 TEST_COMPOSE_PROJECT=dsbd-test python3 -m unittest discover -s tests -v
 docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml down -v
 ```
 
-I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. `TEST_COMPOSE_PROJECT` indica il progetto isolato in cui il test simula la raccolta del giorno dopo. La configurazione di test può perdere risposte gRPC dopo che il vero `portfolio` le ha prodotte. Le prove coprono anche ordini concorrenti, deduplicazione e cancellazione a cascata.
+I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. `TEST_COMPOSE_PROJECT` indica il progetto isolato in cui i test simulano gli orari della raccolta. L'override con `MARKET_TEST_OPEN_WINDOW=1` accelera le altre prove di integrazione. Le prove coprono anche ordini concorrenti, deduplicazione e cancellazione a cascata.
