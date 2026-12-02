@@ -35,6 +35,16 @@ Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto ri
 - [ ] Verificare il prossimo ciclo reale delle 00:15 di New York. La pianificazione, l'attesa dopo un guasto e il recupero sono già coperti dai test simulati.
 - [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
 
+### Politica dello storico da rivedere
+
+Il gruppo vuole rivedere la seguente politica, attualmente in uso.
+
+- **Prima raccolta.** Chiediamo le sedute disponibili negli ultimi **30 giorni di calendario**.
+- **Raccolte successive.** Se lo storico è completo, di solito chiediamo **una sola nuova seduta**. Se una raccolta è saltata o c'è una lacuna, ripartiamo dalla prima seduta mancante e possiamo recuperarne più di una nella stessa chiamata.
+- **Conservazione.** Manteniamo le sedute già scaricate e aggiungiamo quelle nuove. Lo storico cresce nel tempo ed è condiviso fra chi segue lo stesso titolo. I 30 giorni sono la finestra iniziale.
+
+- [ ] Decidere la nuova politica per la finestra iniziale, il recupero delle lacune e la conservazione dei dati. [Contratto attuale](progettazione/contratti-watchlist-prezzi.md#raccolta-e-recupero)
+
 ## Verifiche per la consegna
 
 - [x] Verificare ciclo programmato alle 00:15 di New York. Sono passati 18 test con Compose. La prova simula un titolo aggiunto prima del ciclo, uno aggiunto dopo e il loro recupero nei cicli corretti. Un ordine su un titolo senza quotazioni non consuma crediti. [Decisione e scenari](decisioni/dati-mercato.md#raccolta-e-prezzi-consultabili)
