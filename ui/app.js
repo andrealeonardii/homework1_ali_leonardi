@@ -13,13 +13,14 @@ const orderLabels = {
   NOT_CONFIRMED: ["Invio da confermare", "wait"],
 };
 const initialCollectionLabels = {
+  NO_HISTORY: ["Simbolo non riconosciuto", "bad"],
   PENDING: ["Prima raccolta in attesa", "wait"],
   NOT_COLLECTED: ["Prima raccolta in attesa", "wait"],
   DEFERRED: ["Rinviata", "wait"],
 };
 const reasons = {
   NO_PRICE: "Il titolo non ha ancora una quotazione. Aggiungilo alla watchlist e attendi la raccolta programmata.",
-  PRICE_PENDING: "Ordine in attesa della chiusura della seduta.",
+  PRICE_PENDING: "Ordine in attesa di una nuova chiusura.",
   PORTFOLIO_NO_RESPONSE: "Portafoglio irraggiungibile durante la preparazione. L’ordine non è stato applicato.",
   INSUFFICIENT_CASH: "Saldo insufficiente.",
   INSUFFICIENT_QUANTITY: "Quantità posseduta insufficiente.",
@@ -39,12 +40,16 @@ const reasons = {
 };
 const integer = new Intl.NumberFormat("it-IT");
 const decimal = new Intl.NumberFormat("it-IT", { useGrouping: "always", minimumFractionDigits: 2, maximumFractionDigits: 6 });
+const percentage = new Intl.NumberFormat("it-IT", {
+  style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
 const sessionDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "UTC" });
 let account = null;
 let pending = read(ordersKey, {});
 let portfolio = null;
 let watchlist = null;
 let orders = [];
+let orderQuotes = new Map();
 let refreshSequence = 0;
 let sendingOrder = false;
 let view = 0;
@@ -210,6 +215,71 @@ function renderWatchlist() {
   table($("watchlist"), ["Titolo", "Chiusura", "Raccolta", "Azioni"], rows, "Non segui ancora titoli. Aggiungine uno per iniziare.");
 }
 
+function saleCosts(history) {
+  const sessions = new Map();
+  const executions = history.filter((order) => order.status === "EXECUTED" && order.price != null && order.price_date);
+  executions.sort((left, right) => left.price_date.localeCompare(right.price_date));
+  for (const order of executions) {
+    const key = `${order.symbol}:${order.price_date}`;
+    if (!sessions.has(key)) sessions.set(key, []);
+    sessions.get(key).push(order);
+  }
+
+  const positions = new Map();
+  const costs = new Map();
+  for (const sessionOrders of sessions.values()) {
+    const [{ symbol }] = sessionOrders;
+    const position = positions.get(symbol) ?? { quantity: 0, average: 0 };
+    const buys = sessionOrders.filter((order) => order.side === "BUY");
+    const sells = sessionOrders.filter((order) => order.side === "SELL");
+    const bought = buys.reduce((total, order) => total + order.quantity, 0);
+    const sold = sells.reduce((total, order) => total + order.quantity, 0);
+    const available = position.quantity + bought;
+    let average = position.average;
+
+    // The API gives the session date, so mixed trades at different costs can have several possible sequences.
+    if (average !== null && bought && sold) {
+      const basis = position.quantity ? position.average : Number(buys[0].price);
+      if (buys.some((order) => Math.abs(Number(order.price) / basis - 1) > 4 * Number.EPSILON)) average = null;
+    }
+    if (sold > available) average = null;
+    if (average !== null && bought) {
+      const spent = buys.reduce((total, order) => total + Number(order.price) * order.quantity, 0);
+      average = (position.quantity * position.average + spent) / available;
+    }
+    if (average !== null) {
+      for (const order of sells) costs.set(order.order_id, average * order.quantity);
+    }
+    const remaining = available - sold;
+    positions.set(symbol, { quantity: remaining, average: remaining === 0 ? 0 : average });
+  }
+  return costs;
+}
+
+function orderAmounts(order, costs) {
+  if (order.status !== "EXECUTED" || order.price == null) return ["—", "—", "—"];
+
+  const bought = order.side === "BUY";
+  const executionAmount = Number(order.price) * order.quantity;
+  const cost = bought ? executionAmount : costs.get(order.order_id);
+  const quote = bought ? orderQuotes.get(order.symbol)?.quote : null;
+  const costCell = make("span", cost == null ? "—" : cash(cost), "numeric");
+  if (cost == null) costCell.title = "Costo medio non ricostruibile dagli ordini disponibili";
+  if (bought && (!quote || quote.price_date < order.price_date)) return [costCell, "—", "—"];
+
+  const value = quote ? Number(quote.close) * order.quantity : executionAmount;
+  const valueCell = [make("span", cash(value), "numeric")];
+  if (quote) valueCell.push(make("small", date(quote.price_date), "note numeric"));
+  if (!(cost > 0)) return [costCell, valueCell, "—"];
+
+  const rate = value / cost - 1;
+  const sign = percentage.formatToParts(rate).find((part) => part.type === "plusSign" || part.type === "minusSign");
+  const tone = sign?.type === "plusSign" ? " positive" : sign?.type === "minusSign" ? " negative" : "";
+  const result = make("span", percentage.format(rate), `numeric profit-loss${tone}`);
+  result.title = bought ? "Variazione dall’acquisto all’ultima chiusura" : "Rendimento sul costo medio di carico";
+  return [costCell, valueCell, result];
+}
+
 function renderOrders() {
   const displayed = new Map(orders.map((order) => [order.order_id, order]));
   for (const order of Object.values(pending)) {
@@ -217,6 +287,7 @@ function renderOrders() {
       displayed.set(order.order_id, { ...order, status: "NOT_CONFIRMED" });
     }
   }
+  const costs = saleCosts(orders);
   const rows = Array.from(displayed.values(), (order) => {
     const status = [badge(orderLabels[order.status] ?? orderLabels.NOT_CONFIRMED)];
     if (order.reason) status.push(make("small", reasons[order.reason] ?? order.reason, "note"));
@@ -234,22 +305,33 @@ function renderOrders() {
     if (retry) retry.setAttribute("aria-label", `Riprova ordine ${order.symbol}`);
     return [
       make("span", order.symbol, "symbol"), order.side === "BUY" ? "Acquisto" : "Vendita",
-      integer.format(order.quantity), price, status, retry,
+      integer.format(order.quantity), price, ...orderAmounts(order, costs), status, retry,
     ];
   });
-  table($("orders"), ["Titolo", "Lato", "Azioni", "Prezzo e data", "Esito", ""], rows, "Non hai ancora inviato ordini.");
+  table($("orders"), ["Titolo", "Lato", "Azioni", "Prezzo e data", "Carico fiscale", "Controvalore", "P/L%", "Esito", ""],
+    rows, "Non hai ancora inviato ordini.");
 }
 
-async function readWatchlist(user) {
+function readQuote(symbol, quotes) {
+  if (!quotes.has(symbol)) {
+    quotes.set(symbol, api(`market/quotes/${encodeURIComponent(symbol)}/latest`).then(
+      (quote) => ({ quote }), (error) => ({ quoteError: error.message !== "NO_PRICE" }),
+    ));
+  }
+  return quotes.get(symbol);
+}
+
+async function readWatchlist(user, quotes) {
   const { items } = await api(`market/users/${user}/watchlist`);
-  return Promise.all(items.map(async (item) => {
-    try {
-      const quote = await api(`market/quotes/${encodeURIComponent(item.symbol)}/latest`);
-      return { ...item, quote };
-    } catch (error) {
-      return { ...item, quoteError: error.message !== "NO_PRICE" };
-    }
-  }));
+  return Promise.all(items.map(async (item) => ({ ...item, ...await readQuote(item.symbol, quotes) })));
+}
+
+async function readOrders(user, quotes) {
+  const history = await api(`orders/users/${user}/orders`);
+  const symbols = new Set(history.filter((order) => order.side === "BUY" && order.status === "EXECUTED")
+    .map((order) => order.symbol));
+  const prices = await Promise.all([...symbols].map(async (symbol) => [symbol, await readQuote(symbol, quotes)]));
+  return { history, prices: new Map(prices) };
 }
 
 async function refresh() {
@@ -257,9 +339,10 @@ async function refresh() {
   const user = account.user_id;
   const current = view;
   const sequence = ++refreshSequence;
+  const quotes = new Map();
   $("refresh").disabled = true;
   const result = await Promise.allSettled([
-    api(`portfolio/portfolios/${user}`), readWatchlist(user), api(`orders/users/${user}/orders`),
+    api(`portfolio/portfolios/${user}`), readWatchlist(user, quotes), readOrders(user, quotes),
   ]);
   if (current !== view || sequence !== refreshSequence) return;
   $("refresh").disabled = false;
@@ -267,7 +350,8 @@ async function refresh() {
   if (wallet.status === "fulfilled") portfolio = wallet.value;
   if (watch.status === "fulfilled") watchlist = watch.value;
   if (history.status === "fulfilled") {
-    orders = history.value;
+    orders = history.value.history;
+    orderQuotes = history.value.prices;
     for (const order of orders) {
       if (finalStatus.has(order.status)) delete pending[order.order_id];
     }
@@ -289,6 +373,7 @@ function switchView(newAccount, focus = true) {
   portfolio = null;
   watchlist = null;
   orders = [];
+  orderQuotes = new Map();
   $("registration").hidden = Boolean(account);
   $("dashboard").hidden = !account;
   $("trading-content").hidden = Boolean(account?.deleting);
@@ -519,7 +604,7 @@ async function sendOrder(order) {
     } else if (result.status === "FAILED") {
       message("order-message", reasons[result.reason] ?? "Ordine fallito.", true);
     } else if (result.status === "PENDING") {
-      message("order-message", "Ordine in attesa. Riprenderà quando sarà disponibile la chiusura prevista.");
+      message("order-message", "Ordine in attesa. Riprenderà con la chiusura attesa nel prossimo ciclo utile.");
     } else if (automaticStatus.has(result.status)) {
       message("order-message", "Il sistema sta completando l’ordine automaticamente.");
     } else {
