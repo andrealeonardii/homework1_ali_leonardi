@@ -34,4 +34,4 @@ La scelta mantiene distinti il ciclo di vita dell'utente e la gestione di saldo 
 
 Usare questi confini per tracciare le chiamate principali e verificare nel disegno delle interazioni che gli aggiornamenti di saldo e posizioni passino da `portfolio`. Le decisioni collegate riguardano [comunicazioni e fallimenti](comunicazioni.md), [concorrenza e idempotenza](ordini.md) e [cancellazione dell'utente](utenti.md).
 
-Lo [schema a blocchi modificabile](../../diagrammi/architettura.drawio) rappresenta le responsabilità approvate e segnala i flussi di apertura e cancellazione ancora da dettagliare.
+Lo schema a blocchi rappresenta le responsabilità dei servizi, l'apertura automatica del portafoglio e i passi della cancellazione a cascata. [Schema modificabile](../../diagrammi/architettura.drawio) · [Anteprima PNG](../../diagrammi/architettura.png)

@@ -57,6 +57,10 @@ La preparazione e la conferma usano lo stesso UUID e gli stessi dati. `portfolio
 
 Il meccanismo di serializzazione approvato è un blocco sulla riga del portafoglio in PostgreSQL. [Scelta di persistenza](tecnologie-dati.md)
 
+### Vendite in attesa della quotazione
+
+Il 5 dicembre 2026 Andrea Leonardi ha chiesto di rifiutare prima dell'attesa le vendite di azioni che il portafoglio non possiede ancora. `orders` riusa `GET /portfolios/{user_id}` per controllare le quantità già applicate prima di cercare il prezzo. Con azioni insufficienti registra `REJECTED INSUFFICIENT_QUANTITY`. Con quantità sufficienti può attendere la chiusura e riprovare automaticamente. La lettura non impegna le azioni e la verifica definitiva resta nella conferma gRPC, sotto blocco. Con il solo controllo in conferma, una vendita poteva restare in attesa finché un acquisto ancora pendente ne rendeva disponibili le azioni. [Contratto degli ordini](../progettazione/contratti-ordini.md#regole-per-i-tentativi)
+
 ## Duplicati inviati dal client
 
 Se lo stesso UUID arriva con gli stessi dati, `orders` restituisce l'esito definitivo quando disponibile, compreso `FAILED`. Un blocco sulla riga dell'ordine impedisce ai reinvii concorrenti di prendere decisioni di preparazione diverse. Gli ordini in attesa di un prezzo e quelli già in conferma riprendono automaticamente. La consultazione per ID è di sola lettura. [Contratto degli ordini](../progettazione/contratti-ordini.md)

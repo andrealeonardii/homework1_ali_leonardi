@@ -21,34 +21,39 @@ Nelle richieste giornaliere provate, Twelve Data tratta `end_date` come limite e
 
 Una prova separata con Twelve Data e la chiave demo ha salvato le tre sedute AAPL dal 13 al 15 ottobre 2025, con una richiesta al provider per ciascuna delle due giornate di raccolta simulate. Il controllo ripetuto nella stessa giornata ha riusato i dati salvati.
 
-## Correzioni da fare
+## Correzioni completate il 5 dicembre 2026
 
 ### Timeout degli ordini con un lock locale
 
-Un blocco PostgreSQL sulla riga di controllo dell'utente in `orders` ha fatto rispondere `POST /orders` con `503 DEPENDENCY_UNAVAILABLE` dopo 7,95 secondi. Il budget configurato per la richiesta è di 5 secondi. Il codice controlla il tempo residuo per le chiamate remote dopo l'attesa del lock. [Gestione della richiesta](../../services/orders/app/main.py#L228) · [Lock sulla riga di controllo](../../common/local.py#L26)
+La prova iniziale sulla riga di controllo dell'utente in `orders` aveva fatto rispondere `POST /orders` con `503 DEPENDENCY_UNAVAILABLE` dopo 7,95 secondi. Ora ogni istruzione SQL in `orders` usa il tempo residuo del budget predefinito di 5 secondi, comprese le attese dei lock. [Budget approvato](decisioni/comunicazioni.md#budget-della-richiesta-e-attese-postgresql)
 
-- [ ] Allineare il comportamento al limite dichiarato e ripetere la prova con il lock. Se il gruppo sceglie di applicare il budget alle sole chiamate remote, chiarirne l'ambito nel contratto e nella relazione.
+- [x] Ripetere la prova con la riga bloccata. Con il lock mantenuto per 8 secondi, `POST /orders` ha risposto `503 DEPENDENCY_UNAVAILABLE` dopo 5,014–5,036 secondi nelle due esecuzioni. L'ordine non è stato registrato e il saldo è rimasto a 10.000 USD. Dopo il rilascio, il reinvio con lo stesso UUID ha eseguito l'ordine una sola volta. Una prova separata con due lock consecutivi ha raggiunto il timeout in 5,003 secondi complessivi. [Test di integrazione](../../tests/test_trading.py)
 
 ### Integrazione e frequenza di raccolta con Twelve Data
 
 - [x] Attivare lo stack con la chiave Twelve Data del gruppo. La prima raccolta reale ha salvato 20 sedute OHLCV di AAPL, inclusa la chiusura del 1° dicembre 2026. La prova finale ha verificato acquisto e vendita simulati con la chiusura salvata. [Configurazione Twelve Data](../../README.md#collegare-twelve-data)
-- [ ] Verificare il prossimo ciclo reale delle 00:15 di New York. La pianificazione, l'attesa dopo un guasto e il recupero sono già coperti dai test simulati.
-- [ ] Verificare che il piano Twelve Data utilizzato copra la visualizzazione prevista nella demo. [Piani Twelve Data](https://twelvedata.com/pricing)
+- [x] Provare la raccolta delle 00:15 di New York con Twelve Data reale e orario simulato. Il 5 dicembre 2026 alle 10:10 italiane, il collettore ha eseguito il ciclo del 4 dicembre alle 00:15 di New York. Ha usato 3 crediti e salvato le chiusure SGLD del 2 e del 3 dicembre. La chiusura del 3 dicembre è risultata disponibile nell'API. Per NICK è rimasta la chiusura del 1° dicembre e l'ordine è rimasto `PENDING`. Per `IE00B579F325` la raccolta è fallita e non è stata salvata alcuna quotazione. AAPL e BTC erano stati aggiunti dopo l'orario simulato del ciclo.
+- [x] Chiudere la verifica del ciclo delle 00:15 di New York. Il 5 dicembre il gruppo ha dato per concluso il punto. Le prove registrate coprono il ciclo con dati reali e orario simulato, oltre a pianificazione, attesa dopo un guasto e recupero nei test simulati.
+- [x] Confermare il piano Twelve Data per la demo. Il gruppo ha dato per conclusa la verifica dell'adeguatezza del piano in uso il 5 dicembre. [Piani Twelve Data](https://twelvedata.com/pricing)
 
-### Politica dello storico da rivedere
+### Politica dello storico confermata
 
-Il gruppo vuole rivedere la seguente politica, attualmente in uso.
+Il 5 dicembre il gruppo ha confermato la politica in uso.
 
 - **Prima raccolta.** Chiediamo le sedute disponibili negli ultimi **30 giorni di calendario**.
 - **Raccolte successive.** Se lo storico è completo, di solito chiediamo **una sola nuova seduta**. Se una raccolta è saltata o c'è una lacuna, ripartiamo dalla prima seduta mancante e possiamo recuperarne più di una nella stessa chiamata.
 - **Conservazione.** Manteniamo le sedute già scaricate e aggiungiamo quelle nuove. Lo storico cresce nel tempo ed è condiviso fra chi segue lo stesso titolo. I 30 giorni sono la finestra iniziale.
 
-- [ ] Decidere la nuova politica per la finestra iniziale, il recupero delle lacune e la conservazione dei dati. [Contratto attuale](progettazione/contratti-watchlist-prezzi.md#raccolta-e-recupero)
+- [x] Confermare finestra iniziale, recupero delle lacune e conservazione dei dati. [Contratto approvato](progettazione/contratti-watchlist-prezzi.md#raccolta-e-recupero)
 
 ## Verifiche per la consegna
 
+- [x] Verificare la ripresa degli ordini `PENDING` con la chiusura attesa nel ciclo corrente. Il test recupera prima una seduta più vecchia e controlla che l'ordine resti in attesa. Quando arriva la chiusura attesa, verifica prezzo, data e un solo addebito. Sono passati 19 test con Compose. [Chiarimento del 5 dicembre](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine)
+- [x] Verificare l'esclusione dei simboli senza quotazioni al primo recupero. Il test controlla la risposta vuota, il simbolo sconosciuto, il nuovo tentativo dopo un guasto temporaneo e la condivisione dell'esito fra watchlist. Sono passati 20 test con Compose. [Regole di raccolta](progettazione/contratti-watchlist-prezzi.md#raccolta-e-recupero)
+- [x] Verificare che tutti gli ordini attendano una chiusura successiva alla registrazione. La prova copre sabato, domenica, le richieste prima e dopo l'orario di chiusura, una chiusura anticipata e la ripresa al giorno 10 di un ordine del giorno 1. L'ordine resta in attesa con le chiusure precedenti e usa quella del 9 quando è disponibile. Sono passati 21 test con Compose. [Prezzo per un ordine](progettazione/contratti-watchlist-prezzi.md#prezzo-per-un-ordine)
+- [x] Verificare il controllo delle quantità prima dell'attesa di una vendita. Con un'azione posseduta e dieci in acquisto, la vendita da dieci è rifiutata. Quella da un'azione resta in attesa e riprende automaticamente quando è disponibile la chiusura. Sono passati 22 test con Compose. [Regole per i tentativi](progettazione/contratti-ordini.md#regole-per-i-tentativi)
 - [x] Verificare ciclo programmato alle 00:15 di New York. Sono passati 18 test con Compose. La prova simula un titolo aggiunto prima del ciclo, uno aggiunto dopo e il loro recupero nei cicli corretti. Un ordine su un titolo senza quotazioni non consuma crediti. [Decisione e scenari](decisioni/dati-mercato.md#raccolta-e-prezzi-consultabili)
 - [x] Verificare nel browser la conferma di cancellazione. Annulla, Esc ed Esci conservano il profilo. La conferma avvia la cancellazione a cascata. [Contratto di cancellazione](progettazione/contratti-cancellazione.md)
 - [x] Registrare i due chiarimenti riferiti dal gruppo e inserire nella relazione i risultati delle prove sui guasti. La stampa A4 a 11 pt occupa due pagine. [Quotazione](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine) · [Preparazione e conferma](decisioni/comunicazioni.md#preparazione-e-conferma-grpc) · [Relazione](../../REPORT.md)
-- [ ] Aggiornare il diagramma di architettura, che indica ancora l'apertura del portafoglio e la cancellazione a cascata come flussi da dettagliare. Aggiornare anche l'anteprima collegata al README. [Schema modificabile](../diagrammi/architettura.drawio) · [Anteprima](../diagrammi/architettura.png)
+- [x] Aggiornare il diagramma di architettura e rigenerare l'anteprima del README. Lo schema mostra l'apertura automatica del portafoglio da 10.000 USD, i tre passi della cancellazione a cascata e la ripresa dopo un errore temporaneo. [Schema modificabile](../diagrammi/architettura.drawio) · [Anteprima PNG](../diagrammi/architettura.png)
 - [ ] Creare e pubblicare il tag `hw1` sul commit verificato dal gruppo. Il tag risulta assente su GitHub al momento della verifica. [Requisiti di consegna](consegna.md)

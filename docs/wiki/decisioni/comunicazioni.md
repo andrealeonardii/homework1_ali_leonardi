@@ -12,6 +12,10 @@
 
 Il gruppo ha valutato anche di mantenere una sola chiamata di applicazione e verificare dopo due timeout se avesse già aggiornato il saldo. Questa alternativa recupererebbe un'esecuzione già avvenuta, con il costo di poter rispondere `EXECUTED` anche dopo due timeout. Preparare e confermare aggiunge un round trip al percorso normale e un recupero dopo la decisione. Consente di concludere `FAILED` prima di qualunque movimento anche se la risposta della preparazione è stata persa. La preparazione salva i dati immutabili, senza riservare disponibilità. I controlli su cash e quantità avvengono alla conferma.
 
+### Budget della richiesta e attese PostgreSQL
+
+Il 5 dicembre 2026 Andrea Leonardi ha approvato l'estensione del budget di `POST /orders` alle attese di lock in `orders`. Il limite predefinito è 5 secondi, condiviso con le chiamate remote. Prima di ogni istruzione SQL, `orders` imposta un `statement_timeout` locale alla transazione pari al tempo residuo. Un timeout del database annulla la transazione locale e restituisce `503 DEPENDENCY_UNAVAILABLE`. Il client può reinviare lo stesso UUID. La sola verifica del tempo residuo dopo il lock poteva far rispondere il servizio oltre il limite. [Contratto degli ordini](../progettazione/contratti-ordini.md#regole-per-i-tentativi) · [Attese e timeout PostgreSQL](https://www.postgresql.org/docs/17/runtime-config-client.html)
+
 I paragrafi seguenti conservano le scelte iniziali del 28 novembre, compresa la precedente gestione dell'esito incerto.
 
 ## Decisioni iniziali del 28 novembre

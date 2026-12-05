@@ -2,6 +2,8 @@
 
 Applicazione a microservizi per provare acquisti e vendite con capitale virtuale e chiusure giornaliere di mercato. [Consegna ufficiale](docs/hw-01-dsbd2026.pdf) · [Relazione](REPORT.md) · [Wiki del progetto](docs/wiki/README.md) · [Decisioni](docs/decisioni.md)
 
+[Diagramma di architettura (PNG)](docs/diagrammi/architettura.png) · [Schema modificabile in draw.io](docs/diagrammi/architettura.drawio)
+
 ## Avvio
 
 ```sh
@@ -27,7 +29,7 @@ Su un host Docker con le reti automatiche esaurite, verificare che le sottoreti 
 
 Creare e verificare un account Twelve Data, poi copiare la chiave API dal dashboard in `TWELVE_DATA_API_KEY` nel file locale `.env`. Il file è escluso da Git. Avviare lo stack con `compose.yaml`. L'override `tests/compose.yaml` configura il provider simulato. Usare progetti Compose distinti per la demo simulata e lo stack con prezzi reali, così ogni fonte usa i propri volumi. [Guida ufficiale alla chiave API](https://twelvedata.com/docs/introduction/libraries)
 
-`market-data` raccoglie le chiusure dei titoli seguiti alle **00:15 di New York nei giorni di borsa**. La finestra arriva fino alle 02:15 per distribuire le chiamate secondo la quota. Un simbolo nuovo compare subito in watchlist e il ciclo successivo ne recupera lo storico recente. Consultazioni e ordini usano i dati di `market-data` senza consumare crediti Twelve Data. [Disponibilità delle chiusure USA](https://support.twelvedata.com/en/articles/9935903-us-equities-market-data)
+`market-data` raccoglie le chiusure dei titoli seguiti alle **00:15 di New York nei giorni di borsa**. La finestra arriva fino alle 02:15 per distribuire le chiamate secondo la quota. Un simbolo nuovo compare subito in watchlist e il ciclo successivo ne cerca lo storico recente. Se la prima ricerca accerta che mancano tutte le quotazioni, la watchlist mostra **Simbolo non riconosciuto** e il collettore lo esclude dai cicli successivi. Consultazioni e ordini usano i dati di `market-data` senza consumare crediti Twelve Data. [Disponibilità delle chiusure USA](https://support.twelvedata.com/en/articles/9935903-us-equities-market-data)
 
 ## Interfaccia web facoltativa
 
@@ -53,7 +55,7 @@ curl -fsS http://localhost:8004/quotes/AAPL/latest
 curl -fsS 'http://localhost:8004/quotes/AAPL/average?sessions=5'
 ```
 
-Al `PUT` il titolo appare subito nella watchlist. Se non ha ancora quotazioni, l'ordine è `REJECTED` con `NO_PRICE`. Dopo la prima raccolta, quando manca la nuova chiusura attesa, un ordine resta `PENDING` con `pending_price_date` fino al suo recupero programmato. Generare un UUID e conservarlo per eventuali reinvii.
+Al `PUT` il titolo appare subito nella watchlist. Prima di cercare il prezzo di una vendita, `orders` controlla la quantità già posseduta. Una vendita per una quantità superiore riceve `REJECTED` con `INSUFFICIENT_QUANTITY`. Gli acquisti pendenti contano dal momento in cui sono eseguiti. Se un titolo non ha ancora quotazioni, l'ordine riceve `REJECTED` con `NO_PRICE`. Se manca la chiusura applicabile a un titolo già quotato, l'ordine resta `PENDING` e `orders` lo riprova automaticamente. La chiusura deve essere successiva all'ordine. Prima della chiusura si può usare la seduta del giorno quando viene raccolta. Dopo la chiusura o nei giorni senza seduta si attende almeno quella successiva. Al recupero si usa la chiusura attesa nel ciclo corrente. `pending_price_date` mostra la seduta attesa e `price_date` indica quella effettivamente usata. Generare un UUID e conservarlo per eventuali reinvii.
 
 ```sh
 order_id=$(python3 -c 'import uuid; print(uuid.uuid4())')
@@ -70,7 +72,7 @@ Se entrambi i tentativi di preparazione gRPC terminano senza risposta, l'ordine 
 
 La cancellazione richiede la sessione del titolare e risponde `204` al completamento. Se risponde `202`, un nuovo `DELETE` con la sessione riprende l'operazione. Il logout usa `DELETE /session`, con lo stesso cookie. [Contratti HTTP e gRPC](docs/wiki/README.md#progettazione)
 
-I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s per il budget delle chiamate del flusso), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). L'intervallo tra le scansioni degli ordini si configura con `PENDING_ORDER_POLL_SECONDS` (5 s). I limiti di raccolta sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
+I timeout iniziali sono configurabili con `ORDER_CALL_TIMEOUT_SECONDS` (1 s), `ORDER_TIMEOUT_SECONDS` (5 s condivisi dalle chiamate remote e dalle istruzioni PostgreSQL in `orders`, comprese le attese sui lock), `PORTFOLIO_TIMEOUT_SECONDS` (3 s), `USERS_TIMEOUT_SECONDS` (1 s) e `DELETION_TIMEOUT_SECONDS` (1 s per passo). L'intervallo tra le scansioni degli ordini si configura con `PENDING_ORDER_POLL_SECONDS` (5 s). I limiti di raccolta sono `TWELVE_DATA_MINUTE_LIMIT` e `TWELVE_DATA_DAY_LIMIT`.
 
 ## Prove di integrazione
 
@@ -82,4 +84,4 @@ TEST_COMPOSE_PROJECT=dsbd-test python3 -m unittest discover -s tests -v
 docker compose -p dsbd-test --env-file .env.example -f compose.yaml -f tests/compose.yaml down -v
 ```
 
-I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. `TEST_COMPOSE_PROJECT` indica il progetto isolato in cui i test simulano gli orari della raccolta. L'override con `MARKET_TEST_OPEN_WINDOW=1` accelera le altre prove di integrazione. Le prove coprono anche ordini concorrenti, deduplicazione e cancellazione a cascata.
+I test usano `USERS_TEST_URL`, `PORTFOLIO_TEST_URL`, `ORDERS_TEST_URL`, `MARKET_TEST_URL` e `PROVIDER_TEST_URL` per porte alternative. `TEST_COMPOSE_PROJECT` indica il progetto isolato in cui i test simulano gli orari della raccolta. `MARKET_TEST_OPEN_WINDOW=1` tiene aperta la finestra simulata e rende disponibile l'ultima chiusura per le prove ordinarie. Le prove sulla seduta utilizzabile impostano orari specifici per controllare la regola di produzione. Le prove coprono anche ordini concorrenti, deduplicazione e cancellazione a cascata.
