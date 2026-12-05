@@ -51,6 +51,12 @@ class Provider(BaseHTTPRequestHandler):
         if symbol.startswith("NOQUOTE") or symbol in unavailable:
             self.json({"status": "error", "code": 503}, 503)
             return
+        if symbol.startswith("MISSING"):
+            self.json({"status": "error", "code": 400, "message": "**symbol** not found"}, 400)
+            return
+        if symbol.startswith("EMPTY"):
+            self.json({"status": "ok", "meta": {"currency": "USD"}, "values": []})
+            return
         start, end = (date.fromisoformat(params[key][0]) for key in ("start_date", "end_date"))
         if start >= end:
             self.json({"status": "error", "code": 400}, 400)

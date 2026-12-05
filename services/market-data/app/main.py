@@ -10,11 +10,14 @@ from uuid import UUID
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import AwareDatetime, BaseModel
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 
-from app.collection import CALENDAR, exchange_day, expected_session, last_bar, recheck_coverage, worker
+from app.collection import (
+    CALENDAR, INITIAL_HISTORY_DAYS, exchange_day, expected_session, first_order_session,
+    last_bar, recheck_coverage, worker,
+)
 from app.db import Bar, Collection, Followed, RequiredPrice, controls, engine, initialize_database, transaction
 from common.local import check_user, error, symbol_code, user_deleted
 
@@ -122,7 +125,7 @@ def follow(user_id: UUID, symbol: str, response: Response):
         now = datetime.now(UTC)
         created = session.scalar(insert(Followed).values(user_id=user_id, symbol=symbol, followed_at=now)
                                  .on_conflict_do_nothing().returning(Followed.symbol))
-        initial = exchange_day(now) - timedelta(days=29)
+        initial = exchange_day(now) - timedelta(days=INITIAL_HISTORY_DAYS - 1)
         session.execute(insert(Collection).values(symbol=symbol, status="PENDING", initial_start=initial)
                         .on_conflict_do_nothing())
         session.execute(update(Collection).where(Collection.symbol == symbol, Collection.initial_start.is_(None))
@@ -153,22 +156,34 @@ def delete_watchlist(user_id: UUID):
 @app.get("/quotes/{symbol}/latest", response_model=LatestInfo,
          responses={202: {"description": "Chiusura attesa ancora in raccolta"}})
 def latest(symbol: str, for_order: bool = False, price_date: date | None = None,
-           refresh: Annotated[bool, Query(deprecated=True)] = False):
+           refresh: Annotated[bool, Query(deprecated=True)] = False, received_at: AwareDatetime | None = None):
     symbol = ticker(symbol)
     now = datetime.now(UTC)
     expected = expected_session(now)
-    exact = for_order or refresh
+    order_lookup = for_order or refresh
+    first_session = CALENDAR.first_session.date()
+    if received_at is not None and (
+        not order_lookup or not first_session <= exchange_day(received_at) <= exchange_day(now)
+    ):
+        raise HTTPException(status_code=422, detail="received_at requires for_order and a valid reception date")
+    if order_lookup and received_at is None and price_date is None:
+        received_at = now
+    target = max(expected, first_order_session(received_at)) if received_at is not None else expected
     if price_date is not None and (
-        not exact or not CALENDAR.first_session.date() <= price_date <= expected
+        not order_lookup or not first_session <= price_date <= target
         or not CALENDAR.is_session(price_date.isoformat())
     ):
-        raise HTTPException(status_code=422, detail="price_date requires for_order and a past or due trading session")
-    target = price_date or expected
+        raise HTTPException(status_code=422, detail="price_date requires for_order and an eligible trading session")
     with transaction() as session, session.begin():
-        bar = session.get(Bar, (symbol, target)) if exact else last_bar(session, symbol)
+        if order_lookup:
+            bar = session.get(Bar, (symbol, target)) if target <= expected else None
+        else:
+            bar = last_bar(session, symbol)
         if bar is None:
-            if exact and (price_date is not None or last_bar(session, symbol) is not None):
-                # Preserve the required session even if the last watcher removes the symbol.
+            if order_lookup and (price_date is not None or last_bar(session, symbol) is not None):
+                if status(session, symbol) == "NO_HISTORY":
+                    return error(404, "NO_PRICE")
+                # Keep the symbol scheduled while an order waits, even without watchers.
                 session.execute(insert(RequiredPrice).values(symbol=symbol, price_date=target, requested_at=now)
                                 .on_conflict_do_nothing())
                 return JSONResponse(status_code=202, content={

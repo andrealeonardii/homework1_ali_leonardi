@@ -17,11 +17,19 @@ MINUTE_LIMIT = int(os.environ.get("TWELVE_DATA_MINUTE_LIMIT", "8"))
 DAY_LIMIT = int(os.environ.get("TWELVE_DATA_DAY_LIMIT", "800"))
 COLLECTION_START = time(0, 15)
 COLLECTION_WINDOW = timedelta(hours=2)
+INITIAL_HISTORY_DAYS = 30
 LOG = logging.getLogger("uvicorn.error")
 
 
 def exchange_day(now):
     return now.astimezone(NEW_YORK).date()
+
+
+def first_order_session(received_at):
+    session = CALENDAR.date_to_session(exchange_day(received_at).isoformat(), direction="next")
+    if CALENDAR.session_close(session) <= received_at:
+        session = CALENDAR.next_session(session)
+    return session.date()
 
 
 def expected_session(now):
@@ -125,14 +133,25 @@ def fetch(provider, key, symbol, start, end, timeout):
             payload = reply.json()
         except ValueError:
             payload = {}
-        if reply.status_code == 429 or payload.get("code") in (429, "429"):
+        code = str(payload.get("code", ""))
+        if reply.status_code == 429 or code == "429":
             return "FAILED", provider_limit(reply, payload, now), []
+        if reply.status_code in (200, 400, 404) and payload.get("status") == "error":
+            message = str(payload.get("message", "")).lower().replace("*", "")
+            symbol_error = "symbol" in message and any(
+                reason in message for reason in ("invalid", "not found", "missing")
+            )
+            if code == "404" or (code == "400" and (symbol_error or "no data is available" in message)):
+                return "NO_DATA", None, []
         reply.raise_for_status()
         if payload.get("meta", {}).get("currency", "USD") != "USD":
             raise ValueError("Unexpected quote currency")
+        values = payload["values"]
+        if payload.get("status") == "error" or not isinstance(values, list):
+            raise ValueError("Unexpected time series response")
         bars = []
         dates = set()
-        for raw in payload["values"]:
+        for raw in values:
             price_date = date.fromisoformat(raw["datetime"])
             if not start <= price_date <= end or price_date in dates:
                 continue
@@ -145,7 +164,7 @@ def fetch(provider, key, symbol, start, end, timeout):
                 raise ValueError("Invalid volume")
             dates.add(price_date)
             bars.append(dict(symbol=symbol, price_date=price_date, volume=volume, **prices))
-        return "OK", None, bars
+        return ("OK" if bars else "NO_DATA"), None, bars
     except (httpx.HTTPError, KeyError, ValueError, TypeError, AttributeError, InvalidOperation):
         LOG.warning("Twelve Data collection failed for %s (%s to %s)", symbol, start, end)
         return "FAILED", None, []
@@ -171,54 +190,61 @@ def collect(provider, key, symbol, now, *, watched=True, batch_start=None, timeo
             return
         session.execute(insert(Collection).values(symbol=symbol, status="PENDING").on_conflict_do_nothing())
         state = session.get(Collection, symbol)
+        if state.status == "NO_HISTORY":
+            return
         if state.failed_for is not None and state.failed_for >= expected:
             return
         if state.deferred_until and state.deferred_until > now:
             return
-        # A saved bar satisfies the request even if it arrived before the request was recorded.
-        session.execute(delete(RequiredPrice).where(
-            RequiredPrice.symbol == symbol, select(Bar.price_date).where(
-                Bar.symbol == RequiredPrice.symbol, Bar.price_date == RequiredPrice.price_date,
+        fulfilled = delete(RequiredPrice).where(
+            RequiredPrice.symbol == symbol, RequiredPrice.price_date <= expected,
+            select(Bar.price_date).where(
+                Bar.symbol == RequiredPrice.symbol, Bar.price_date == expected,
             ).exists(),
-        ))
-        needed = list(session.scalars(select(RequiredPrice.price_date).where(
+        )
+        session.execute(fulfilled)
+        needs_price = session.scalar(select(RequiredPrice.symbol).where(
             RequiredPrice.symbol == symbol, RequiredPrice.price_date <= expected,
             RequiredPrice.requested_at <= (batch_start or now),
-        ).order_by(RequiredPrice.price_date)))
+        ).limit(1)) is not None
         history_start = None
         if watched and state.initial_start is not None:
             if state.covered_through is None:
                 history_start = state.initial_start
             elif state.covered_through < expected:
                 history_start = state.covered_through + timedelta(days=1)
-        if not needed and history_start is None:
+        if not needs_price and history_start is None:
             return
-        start = min(needed + ([history_start] if history_start is not None else []))
-        end = min(expected if history_start is not None else needed[-1], start + timedelta(days=364))
+        initial_lookup = (
+            history_start is not None and state.covered_through is None and last_bar(session, symbol) is None
+        )
+        if initial_lookup:
+            history_start = max(history_start, expected - timedelta(days=INITIAL_HISTORY_DAYS - 1))
+        start = history_start or expected
+        end = min(expected, start + timedelta(days=364))
+        if needs_price and end < expected:
+            # A long historical backlog must not delay the closing price for pending orders.
+            start = end = expected
         status, until, bars = fetch(provider, key, symbol, start, end, timeout)
+        if status == "NO_DATA":
+            status = "NO_HISTORY" if initial_lookup else "FAILED"
         save_bars(session, bars)
         if status == "OK":
             missing = first_missing_session(session, symbol, start, end)
             if missing is not None:
                 status = "FAILED"
                 LOG.warning("Twelve Data left a gap for %s on %s", symbol, missing)
-            if history_start is not None and history_start <= end:
-                history_missing = missing if start == history_start else first_missing_session(
-                    session, symbol, history_start, end,
-                )
-                state.covered_start = state.covered_start or history_start
-                state.covered_through = end if history_missing is None else history_missing - timedelta(days=1)
+            if history_start == start:
+                state.covered_start = state.covered_start or start
+                state.covered_through = end if missing is None else missing - timedelta(days=1)
         if bars:
-            session.execute(delete(RequiredPrice).where(
-                RequiredPrice.symbol == symbol,
-                RequiredPrice.price_date.in_([bar["price_date"] for bar in bars]),
-            ))
+            session.execute(fulfilled)
         state.deferred_until = until
         if status == "FAILED":
             state.failed_for = expected
             if session.get(Bar, (symbol, expected)) is not None:
                 status = "PARTIAL"
-        elif status == "OK":
+        elif status in ("OK", "NO_HISTORY"):
             state.failed_for = None
         state.status = status
         LOG.info("Collection %s for %s (%s to %s)", status, symbol, start, end)
