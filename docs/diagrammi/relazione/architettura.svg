@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="384" viewBox="0 0 1000 384" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Architettura di Paper Trading</title>
+<desc id="description">Client, quattro servizi in Docker Compose con database dedicati e chiamate principali verso Twelve Data.</desc>
+<defs>
+<marker id="teal-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#176459"/></marker>
+<marker id="purple-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#514191"/></marker>
+<marker id="blue-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#244f88"/></marker>
+<marker id="grey-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#8598ab"/></marker>
+</defs>
+<rect x="5" y="76" width="813" height="302" rx="12" fill="#f7f9fc" stroke="#8598ab" stroke-width="1.45" stroke-dasharray="6 4" />
+<text x="24" y="103" text-anchor="start" font-size="19" fill="#172941" font-weight="700">Docker Compose</text>
+<rect x="311" y="3" width="202" height="53" rx="9" fill="#edf4ff" stroke="#244f88" stroke-width="1.45" />
+<text x="412.0" y="35.5" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">Client HTTP/JSON</text>
+<path d="M412 56 L412 117" fill="none" stroke="#244f88" stroke-width="1.75" />
+<path d="M105 117 L717.5 117" fill="none" stroke="#244f88" stroke-width="1.75" />
+<rect x="852" y="147" width="143" height="82" rx="9" fill="#f4f7fa" stroke="#5e7489" stroke-width="1.45" />
+<text x="923.5" y="183.5" text-anchor="middle" font-size="20" fill="#5e7489" font-weight="700">Twelve Data</text>
+<text x="923.5" y="205.5" text-anchor="middle" font-size="16" fill="#172941">OHLCV USA</text>
+<path d="M800 190 L852 190" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<text x="824" y="178" text-anchor="middle" font-size="14" fill="#176459" font-weight="700">HTTPS</text>
+<path d="M105.0 117 L105.0 147" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<rect x="26" y="147" width="158" height="82" rx="9" fill="#eaf4fb" stroke="#244f88" stroke-width="1.45" />
+<text x="105.0" y="173.0" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">users</text>
+<text x="105.0" y="195.0" text-anchor="middle" font-size="16" fill="#172941">Profili e sessioni</text>
+<text x="105.0" y="215.0" text-anchor="middle" font-size="16" fill="#172941">Ciclo di vita</text>
+<path d="M105.0 229 L105.0 275" fill="none" stroke="#8598ab" stroke-width="1.75" marker-end="url(#grey-arrow)" />
+<rect x="26" y="275" width="158" height="79" rx="9" fill="#eaf4fb" stroke="#244f88" stroke-width="1.45" />
+<text x="105.0" y="299.5" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">PostgreSQL</text>
+<text x="105.0" y="321.5" text-anchor="middle" font-size="16" fill="#172941">Account, sessioni</text>
+<text x="105.0" y="341.5" text-anchor="middle" font-size="16" fill="#172941">e cancellazioni</text>
+<path d="M308.0 117 L308.0 147" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<rect x="229" y="147" width="158" height="82" rx="9" fill="#f0edf9" stroke="#514191" stroke-width="1.45" />
+<text x="308.0" y="173.0" text-anchor="middle" font-size="20" fill="#514191" font-weight="700">portfolio</text>
+<text x="308.0" y="195.0" text-anchor="middle" font-size="16" fill="#172941">Saldo e posizioni</text>
+<text x="308.0" y="215.0" text-anchor="middle" font-size="16" fill="#172941">Applicazione ordini</text>
+<path d="M308.0 229 L308.0 275" fill="none" stroke="#8598ab" stroke-width="1.75" marker-end="url(#grey-arrow)" />
+<rect x="229" y="275" width="158" height="79" rx="9" fill="#f0edf9" stroke="#514191" stroke-width="1.45" />
+<text x="308.0" y="299.5" text-anchor="middle" font-size="20" fill="#514191" font-weight="700">PostgreSQL</text>
+<text x="308.0" y="321.5" text-anchor="middle" font-size="16" fill="#172941">Portafogli, posizioni</text>
+<text x="308.0" y="341.5" text-anchor="middle" font-size="16" fill="#172941">ed esiti locali</text>
+<path d="M511.0 117 L511.0 147" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<rect x="432" y="147" width="158" height="82" rx="9" fill="#fff5e5" stroke="#815014" stroke-width="1.45" />
+<text x="511.0" y="173.0" text-anchor="middle" font-size="20" fill="#815014" font-weight="700">orders</text>
+<text x="511.0" y="195.0" text-anchor="middle" font-size="16" fill="#172941">Ordini ed esiti</text>
+<text x="511.0" y="215.0" text-anchor="middle" font-size="16" fill="#172941">Ripresa e retry</text>
+<path d="M511.0 229 L511.0 275" fill="none" stroke="#8598ab" stroke-width="1.75" marker-end="url(#grey-arrow)" />
+<rect x="432" y="275" width="158" height="79" rx="9" fill="#fff5e5" stroke="#815014" stroke-width="1.45" />
+<text x="511.0" y="299.5" text-anchor="middle" font-size="20" fill="#815014" font-weight="700">PostgreSQL</text>
+<text x="511.0" y="321.5" text-anchor="middle" font-size="16" fill="#172941">Ordini, stati</text>
+<text x="511.0" y="341.5" text-anchor="middle" font-size="16" fill="#172941">e quotazioni fissate</text>
+<path d="M717.5 117 L717.5 147" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<rect x="635" y="147" width="165" height="82" rx="9" fill="#e8f5f0" stroke="#176459" stroke-width="1.45" />
+<text x="717.5" y="173.0" text-anchor="middle" font-size="20" fill="#176459" font-weight="700">market-data</text>
+<text x="717.5" y="195.0" text-anchor="middle" font-size="16" fill="#172941">Watchlist e prezzi</text>
+<text x="717.5" y="215.0" text-anchor="middle" font-size="16" fill="#172941">Collettore giornaliero</text>
+<path d="M717.5 229 L717.5 275" fill="none" stroke="#8598ab" stroke-width="1.75" marker-end="url(#grey-arrow)" />
+<rect x="635" y="275" width="165" height="79" rx="9" fill="#e8f5f0" stroke="#176459" stroke-width="1.45" />
+<text x="717.5" y="299.5" text-anchor="middle" font-size="20" fill="#176459" font-weight="700">PostgreSQL</text>
+<text x="717.5" y="321.5" text-anchor="middle" font-size="16" fill="#172941">Watchlist, sedute</text>
+<text x="717.5" y="341.5" text-anchor="middle" font-size="16" fill="#172941">e contatori</text>
+<path d="M184 190 L229 190" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<text x="205" y="178" text-anchor="middle" font-size="15" fill="#176459" font-weight="700">PUT</text>
+<path d="M432 169 L387 169" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<text x="410" y="158" text-anchor="middle" font-size="15" fill="#176459" font-weight="700">GET</text>
+<path d="M432 208 L387 208" fill="none" stroke="#514191" stroke-width="1.75" marker-end="url(#purple-arrow)" />
+<text x="410" y="196" text-anchor="middle" font-size="15" fill="#514191" font-weight="700">gRPC</text>
+<path d="M590 190 L635 190" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<text x="611" y="178" text-anchor="middle" font-size="15" fill="#176459" font-weight="700">GET</text>
+<text x="412" y="371" text-anchor="middle" font-size="15" fill="#435971">Ogni database ha una rete dedicata e un volume persistente.</text>
+</svg>

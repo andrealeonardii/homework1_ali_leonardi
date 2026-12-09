@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="270" viewBox="0 0 1000 270" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Cancellazione a cascata con ripresa</title>
+<desc id="description">users permette di riprendere la cancellazione parziale dopo l’interruzione di una chiamata.</desc>
+<defs>
+<marker id="teal-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#176459"/></marker>
+<marker id="purple-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#514191"/></marker>
+<marker id="blue-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#244f88"/></marker>
+<marker id="grey-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#8598ab"/></marker>
+</defs>
+<rect x="4" y="4" width="208" height="65" rx="9" fill="#edf4ff" stroke="#244f88" stroke-width="1.45" />
+<text x="108.0" y="32.0" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">Client</text>
+<text x="108.0" y="54.0" text-anchor="middle" font-size="16" fill="#172941">Sessione del titolare</text>
+<rect x="355" y="4" width="290" height="65" rx="9" fill="#eaf4fb" stroke="#244f88" stroke-width="1.45" />
+<text x="500.0" y="32.0" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">users</text>
+<text x="500.0" y="54.0" text-anchor="middle" font-size="16" fill="#172941">Salva DELETING e avanza per passi</text>
+<path d="M212 43 L355 43" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<text x="283.5" y="33" text-anchor="middle" font-size="15" fill="#244f88">DELETE /users/{id}</text>
+<text x="691" y="28" text-anchor="start" font-size="17" fill="#176459" font-weight="700">DELETE interni idempotenti</text>
+<text x="691" y="51" text-anchor="start" font-size="16" fill="#435971">/internal/users/{id}/…</text>
+<path d="M500 69 L500 96" fill="none" stroke="#176459" stroke-width="1.75" />
+<path d="M161 96 L837 96" fill="none" stroke="#176459" stroke-width="1.75" />
+<path d="M161 96 L161 115" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<rect x="4" y="115" width="314" height="65" rx="9" fill="#f0edf9" stroke="#514191" stroke-width="1.45" />
+<text x="161.0" y="143.0" text-anchor="middle" font-size="20" fill="#514191" font-weight="700">1 · portfolio</text>
+<text x="161.0" y="165.0" text-anchor="middle" font-size="16" fill="#172941">Saldo, posizioni ed esiti locali</text>
+<path d="M500 96 L500 115" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<rect x="343" y="115" width="314" height="65" rx="9" fill="#fff5e5" stroke="#815014" stroke-width="1.45" />
+<text x="500.0" y="143.0" text-anchor="middle" font-size="20" fill="#815014" font-weight="700">2 · orders</text>
+<text x="500.0" y="165.0" text-anchor="middle" font-size="16" fill="#172941">Ordini ed esiti consultabili</text>
+<path d="M837 96 L837 115" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<rect x="680" y="115" width="314" height="65" rx="9" fill="#e8f5f0" stroke="#176459" stroke-width="1.45" />
+<text x="837.0" y="143.0" text-anchor="middle" font-size="20" fill="#176459" font-weight="700">3 · market-data</text>
+<text x="837.0" y="165.0" text-anchor="middle" font-size="16" fill="#172941">Watchlist dell’utente</text>
+<rect x="4" y="199" width="487" height="63" rx="9" fill="#fff5e5" stroke="#b8c8d7" stroke-width="1.45" />
+<text x="19" y="221" text-anchor="start" font-size="17" fill="#815014" font-weight="700">202 · DELETING</text>
+<text x="19" y="243" text-anchor="start" font-size="16" fill="#172941">Reinvio dal primo passo senza conferma.</text>
+<rect x="508" y="199" width="487" height="63" rx="9" fill="#e8f5f0" stroke="#b8c8d7" stroke-width="1.45" />
+<text x="523" y="221" text-anchor="start" font-size="17" fill="#176459" font-weight="700">204 · DELETED</text>
+<text x="523" y="243" text-anchor="start" font-size="16" fill="#172941">Profilo e sessioni rimossi dopo i tre passi.</text>
+</svg>

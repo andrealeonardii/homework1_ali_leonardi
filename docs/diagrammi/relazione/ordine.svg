@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="431" viewBox="0 0 1000 431" font-family="Segoe UI, Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Sequenza di un ordine con quotazione disponibile</title>
+<desc id="description">Il prezzo viene fissato prima di PrepareOrder e lo stato COMMITTING prima di ApplyOrder.</desc>
+<defs>
+<marker id="teal-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#176459"/></marker>
+<marker id="purple-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#514191"/></marker>
+<marker id="blue-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#244f88"/></marker>
+<marker id="grey-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="#8598ab"/></marker>
+</defs>
+<path d="M99 47 L99 426" fill="none" stroke="#8598ab" stroke-width="1.75" stroke-dasharray="5 4" />
+<rect x="19" y="3" width="160" height="44" rx="9" fill="#edf4ff" stroke="#244f88" stroke-width="1.45" />
+<text x="99.0" y="31.0" text-anchor="middle" font-size="20" fill="#244f88" font-weight="700">Client</text>
+<path d="M349 47 L349 426" fill="none" stroke="#8598ab" stroke-width="1.75" stroke-dasharray="5 4" />
+<rect x="269" y="3" width="160" height="44" rx="9" fill="#fff5e5" stroke="#815014" stroke-width="1.45" />
+<text x="349.0" y="31.0" text-anchor="middle" font-size="20" fill="#815014" font-weight="700">orders</text>
+<path d="M615 47 L615 426" fill="none" stroke="#8598ab" stroke-width="1.75" stroke-dasharray="5 4" />
+<rect x="535" y="3" width="160" height="44" rx="9" fill="#e8f5f0" stroke="#176459" stroke-width="1.45" />
+<text x="615.0" y="31.0" text-anchor="middle" font-size="20" fill="#176459" font-weight="700">market-data</text>
+<path d="M880 47 L880 426" fill="none" stroke="#8598ab" stroke-width="1.75" stroke-dasharray="5 4" />
+<rect x="800" y="3" width="160" height="44" rx="9" fill="#f0edf9" stroke="#514191" stroke-width="1.45" />
+<text x="880.0" y="31.0" text-anchor="middle" font-size="20" fill="#514191" font-weight="700">portfolio</text>
+<path d="M99 75 L349 75" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" />
+<text x="224.0" y="67" text-anchor="middle" font-size="17" fill="#435971">Invia ordine e identificativo</text>
+<path d="M349 111 L615 111" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" />
+<text x="482.0" y="103" text-anchor="middle" font-size="17" fill="#435971">GET chiusura applicabile</text>
+<path d="M615 142 L349 142" fill="none" stroke="#176459" stroke-width="1.75" marker-end="url(#teal-arrow)" stroke-dasharray="5 4" />
+<text x="482.0" y="134" text-anchor="middle" font-size="17" fill="#435971">200 · prezzo e data</text>
+<rect x="243" y="152" width="212" height="30" rx="5" fill="#fff5e5" stroke="#b98132" stroke-width="1.45" />
+<text x="349" y="173" text-anchor="middle" font-size="16" fill="#815014" font-weight="700">Salva prezzo e data</text>
+<path d="M349 210 L880 210" fill="none" stroke="#514191" stroke-width="1.75" marker-end="url(#purple-arrow)" />
+<rect x="464" y="186" width="301" height="20" fill="#ffffff" />
+<text x="614.5" y="202" text-anchor="middle" font-size="17" fill="#514191">PrepareOrder · prepara l’ordine</text>
+<path d="M880 241 L349 241" fill="none" stroke="#514191" stroke-width="1.75" marker-end="url(#purple-arrow)" stroke-dasharray="5 4" />
+<rect x="569" y="217" width="91" height="21" fill="#ffffff" />
+<text x="614.5" y="233" text-anchor="middle" font-size="17" fill="#514191">Preparazione riuscita</text>
+<rect x="230" y="251" width="238" height="30" rx="5" fill="#fff5e5" stroke="#b98132" stroke-width="1.45" />
+<text x="349" y="272" text-anchor="middle" font-size="16" fill="#815014" font-weight="700">Salva la decisione di applicare</text>
+<path d="M349 309 L880 309" fill="none" stroke="#514191" stroke-width="1.75" marker-end="url(#purple-arrow)" />
+<rect x="522" y="285" width="185" height="21" fill="#ffffff" />
+<text x="614.5" y="301" text-anchor="middle" font-size="17" fill="#514191">ApplyOrder · stessi dati</text>
+<rect x="768" y="318" width="224" height="29" rx="5" fill="#f0edf9" stroke="#8d7fbd" stroke-width="1.45" />
+<text x="880" y="338" text-anchor="middle" font-size="15" fill="#514191" font-weight="700">Transazione del portafoglio</text>
+<path d="M880 370 L349 370" fill="none" stroke="#514191" stroke-width="1.75" marker-end="url(#purple-arrow)" stroke-dasharray="5 4" />
+<rect x="515" y="346" width="199" height="21" fill="#ffffff" />
+<text x="614.5" y="362" text-anchor="middle" font-size="17" fill="#514191">Esito salvato per ordine</text>
+<path d="M349 412 L99 412" fill="none" stroke="#244f88" stroke-width="1.75" marker-end="url(#blue-arrow)" stroke-dasharray="5 4" />
+<text x="224.0" y="404" text-anchor="middle" font-size="17" fill="#435971">201 / 200 · esito</text>
+</svg>
