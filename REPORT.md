@@ -1,23 +1,34 @@
 # Homework 1 · Paper Trading
 
 **Sistemi Distribuiti e Big Data · a.a. 2026/27**\
-Andrea Leonardi · Nicola Alì · 9 dicembre 2026
+Nicola Alì · matricola 1000001754 · laincl00l12a028h@studium.unict.it\
+Andrea Leonardi · matricola 1000034984 · lnrndr03p08c351y@studium.unict.it
 
 ## 1. Architettura e scelte progettuali
 
-La piattaforma simula acquisti e vendite di titoli USA con **10.000 USD virtuali** e prezzi di chiusura giornalieri. Per i titoli seguiti, l’utente può consultare apertura, massimo, minimo, chiusura e volume di ogni giornata di borsa (dati OHLCV), oltre alla media delle chiusure. Ogni ordine ha un esito consultabile.
+Il sistema simula acquisti e vendite di titoli USA con **10.000 USD virtuali**. Per i titoli seguiti espone apertura, massimo, minimo, chiusura e volume giornalieri (OHLCV), oltre alla media delle chiusure. Ogni ordine ha un esito consultabile.
 
 ![Quattro servizi, quattro database dedicati, client e fonte esterna](docs/diagrammi/relazione/architettura.svg)
 
-*Figura 1. Chiamate principali e proprietà dei dati. Le frecce indicano chi avvia la richiesta. I flussi del ciclo di vita dell’utente sono nella figura 3 e nella figura 4.*
+*Figura 1. Le frecce indicano chi avvia la richiesta. Le figure 3 e 4 mostrano apertura e cancellazione.*
+
+| Modulo e porta | Che cosa fa | Chiamate principali |
+| --- | --- | --- |
+| **`users`** · 8001 | Gestisce registrazione, sessioni e cancellazione. | Apre il conto con `PUT /portfolios/{user_id}`. Invia `DELETE` a `portfolio`, `orders` e `market-data`, in quest’ordine. |
+| **`portfolio`** · 8002 | Tiene saldo e quantità. Applica gli ordini. | All’apertura chiama `GET /users/{user_id}`. Riceve `PrepareOrder` e `ApplyOrder` via gRPC. |
+| **`orders`** · 8003 | Registra acquisti, vendite ed esiti con prezzo e data. | Verifica l’utente su `users`. Per vendere legge `GET /portfolios/{user_id}`. Su `market-data` usa `GET /quotes/{symbol}/latest?for_order=true`. Chiama `portfolio` via gRPC. |
+| **`market-data`** · 8004 | Gestisce watchlist, quotazioni, storico e medie. | Verifica l’utente su `users` per leggere la watchlist o aggiungere un titolo. Chiama Twelve Data con `GET /time_series` via HTTPS. |
+| **Demo web** · 8080 | Mostra portafoglio, titoli e ordini. Calcola carico fiscale, controvalore e P/L%. | Il server locale verifica la sessione e inoltra le richieste HTTP ai quattro servizi. |
 
 | Scelta | Motivazione |
 | --- | --- |
-| **Quattro servizi, responsabilità distinte** | `users` gestisce gli utenti, `orders` registra le richieste e gli esiti, `market-data` gestisce i titoli seguiti e i prezzi. Solo `portfolio` modifica saldo e azioni possedute. Ogni modifica ha così un responsabile preciso. |
-| **Un PostgreSQL per servizio** | Ogni servizio accede al proprio database su una rete dedicata. I volumi conservano i dati ai riavvii e un guasto a un’istanza lascia gli altri database disponibili. |
-| **Chiamate dirette** | I servizi scambiano dati con HTTP/JSON e usano gRPC per invocare le operazioni di preparazione e applicazione sul portafoglio. Le operazioni sospese ripartono dallo stato registrato nel database. |
+| **Quattro servizi, responsabilità distinte** | Ogni dato ha un responsabile preciso. La gestione del saldo e delle azioni è concentrata in `portfolio`. |
+| **Un PostgreSQL per servizio** | Le reti isolano l’accesso e i volumi conservano i dati ai riavvii. Un guasto a un’istanza lascia gli altri database disponibili. |
+| **Chiamate dirette** | Il flusso può concludersi nella stessa richiesta. Le operazioni sospese ripartono dallo stato salvato. |
 
-**Tecnologia e avvio.** Python e FastAPI espongono le interfacce HTTP. SQLAlchemy collega i servizi a PostgreSQL, che permette di salvare più modifiche come un’unica operazione. Docker Compose avvia i quattro servizi e i quattro database. Le API HTTP sono raggiungibili dalla macchina locale e le chiamate gRPC viaggiano nella rete Compose. L’identificativo dell’ordine collega il registro degli esiti ai log. [Avvio e API](README.md#avvio)
+**Tecnologia e avvio.** FastAPI espone le API HTTP in Python. SQLAlchemy accede a PostgreSQL per le transazioni. Docker Compose avvia servizi e database. Le API HTTP sono accessibili in locale e gRPC sulla rete interna. L’identificativo dell’ordine collega esiti e log. [Avvio e API](README.md#avvio)
+
+**Alternative considerate.** Unire utenti e portafoglio ridurrebbe le chiamate durante la registrazione. Separarli assegna il saldo a un servizio dedicato. Un solo PostgreSQL richiederebbe meno container. Quattro istanze consentono riavvii separati. Una coda permetterebbe di accettare gli ordini per elaborarli in seguito. Le chiamate dirette possono restituire l’esito nella stessa richiesta quando prezzo e servizi sono disponibili.
 
 <!-- pagebreak -->
 
@@ -51,13 +62,15 @@ Il reinvio con lo stesso identificativo e gli stessi dati è **idempotente**. Il
 
 ## 4. Fonte esterna e raccolta
 
-**Raccolta giornaliera.** `market-data` avvia **un ciclo al giorno alle 00:15 di New York**, nei giorni di borsa, per scaricare da Twelve Data la chiusura della seduta precedente. Sabato, domenica e festivi si aspetta la riapertura. Per esempio, il ciclo di lunedì recupera la chiusura del venerdì. Gli ordini leggono i dati dal nostro database.
+**Raccolta giornaliera.** `market-data` avvia un ciclo alle **00:15 di New York nei giorni di borsa**, dopo la pubblicazione della chiusura precedente. Sabato, domenica e festivi si aspetta la riapertura. Il ciclo di lunedì, per esempio, recupera la chiusura del venerdì. La raccolta condivisa rende prevedibili i consumi perché watchlist e ordini usano le quotazioni salvate.
 
-**Come cresce lo storico.** Per un titolo nuovo, il primo ciclo cerca le chiusure degli **ultimi 30 giorni di calendario**. Si ottiene una chiusura per giorno di borsa. Il database conserva una riga per titolo e data, condivisa fra gli utenti. Di norma si aggiunge una sola chiusura per titolo. Se manca una seduta, si riparte da quella data e si possono recuperare più chiusure insieme. Le righe esistenti vengono aggiornate senza duplicati. Se Twelve Data conferma che il titolo è privo di dati alla prima ricerca, il sistema smette di richiederlo. Dopo un guasto temporaneo riprova al ciclo successivo.
+**Chiamate e crediti.** Il collettore effettua di norma **una richiesta a Twelve Data per titolo distinto da aggiornare**, pari a un credito anche se scarica più sedute. Con i limiti impostati per il piano Basic, **8 crediti al minuto e 800 al giorno**, 10 titoli richiedono 10 crediti distribuiti su almeno due minuti. Raggiunto un limite, le richieste rimanenti vengono rinviate.
 
-**Quale prezzo usa un ordine.** Un titolo ancora senza prezzi produce un rifiuto (`NO_PRICE`). Su un titolo già quotato, un nuovo ordine entra normalmente in attesa (`PENDING`), perché può usare solo una chiusura avvenuta dopo il suo invio. Il client può consultare l’ultimo prezzo salvato con la sua data. Alla ripresa l’ordine usa la chiusura attesa nel ciclo corrente, se idonea.
+**Storico e recupero.** Per un titolo nuovo si cercano le sedute degli **ultimi 30 giorni di calendario**. Il database conserva una riga per titolo e seduta, condivisa fra gli utenti. Di norma si aggiunge una sola chiusura. Se la raccolta fallisce o salta un giorno, al ciclo successivo si riparte dalla prima seduta mancante e si possono recuperare più chiusure nella stessa chiamata. Se la prima ricerca accerta che il titolo è privo di dati, il sistema lo esclude dalle raccolte successive.
 
-**Esempio di acquisto.** Mercoledì alle 00:15 la raccolta ha salvato la chiusura di martedì. Un acquisto inserito mercoledì prima della chiusura aspetta quella di mercoledì, che normalmente viene raccolta giovedì alle 00:15. Appena la quotazione è disponibile, il sistema controlla il saldo ed esegue l’acquisto se ci sono fondi sufficienti. Un acquisto inserito dopo la chiusura di mercoledì aspetta almeno la chiusura di giovedì. Uno inserito di sabato aspetta almeno quella di lunedì, raccolta normalmente martedì.
+**Cosa vede il client.** Quando manca la chiusura attesa per un titolo già quotato, la watchlist indica **Richiesta fallita** e mostra la **Chiusura precedente** con la sua data. L’ordine resta **In attesa della quotazione** (`PENDING`) e il client vede la seduta attesa. Alla ripresa il sistema elabora automaticamente l’ordine con la chiusura prevista per il ciclo di recupero, purché sia successiva all’invio. Un ordine su un titolo ancora senza prezzi viene rifiutato (`NO_PRICE`).
+
+**Esempio di acquisto.** Un acquisto inserito mercoledì prima della chiusura attende quella di mercoledì, raccolta normalmente giovedì alle 00:15, anche se nel database c’è già quella di martedì. Quando arriva la chiusura utile, il sistema controlla i fondi prima di eseguire l’acquisto. Dopo la chiusura di mercoledì si aspetta almeno quella di giovedì. Sabato si aspetta almeno quella di lunedì, raccolta normalmente martedì.
 
 <!-- pagebreak -->
 
