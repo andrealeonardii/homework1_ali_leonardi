@@ -434,7 +434,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.collection import first_order_session
-from app.db import Bar, RequiredPrice, transaction
+from app.db import Bar, transaction
 
 symbol = f"WEEKEND{uuid4().hex[:8].upper()}"
 with transaction() as session, session.begin():
@@ -488,9 +488,6 @@ with patch.object(main, "datetime", wraps=datetime) as clock:
 
 early_close = datetime.fromisoformat("2026-11-27T13:00:00-05:00")
 assert first_order_session(early_close).isoformat() == "2026-11-30"
-
-with transaction() as session:
-    assert session.get(RequiredPrice, (symbol, datetime(2026, 12, 7).date())) is not None
 """,
             text=True, check=True, timeout=20,
         )

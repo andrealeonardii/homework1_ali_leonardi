@@ -48,6 +48,10 @@ Il 5 dicembre il gruppo ha confermato la politica in uso.
 
 ## Verifiche per la consegna
 
+L'11 dicembre 2026, su uno stack Compose di test isolato con il provider simulato, sono passati **23 test su 23**. L'avvio ha richiesto l'override `compose.networks.example.yaml` perché sul server erano esaurite le sottoreti Docker automatiche, e porte alternative perché la 8003 era occupata. Un'asserzione del test sulle quotazioni verificava la permanenza di una riga temporanea `RequiredPrice` che il collettore può eliminare correttamente dopo il recupero del prezzo: è stata rimossa senza cambiare il codice dei servizi o le verifiche di prezzo, data e attesa. Il PDF finale contiene tre pagine di relazione e una quarta pagina di soli schemi di supporto.
+
+Nicola Alì ha confermato anche il funzionamento con Twelve Data reale su un secondo server e ha verificato i dati degli autori nel PDF finale.
+
 - [x] Verificare la ripresa degli ordini `PENDING` con la chiusura attesa nel ciclo corrente. Il test recupera prima una seduta più vecchia e controlla che l'ordine resti in attesa. Quando arriva la chiusura attesa, verifica prezzo, data e un solo addebito. Sono passati 19 test con Compose. [Chiarimento del 5 dicembre](decisioni/dati-mercato.md#quotazione-per-un-nuovo-ordine)
 - [x] Verificare l'esclusione dei simboli senza quotazioni al primo recupero. Il test controlla la risposta vuota, il simbolo sconosciuto, il nuovo tentativo dopo un guasto temporaneo e la condivisione dell'esito fra watchlist. Sono passati 20 test con Compose. [Regole di raccolta](progettazione/contratti-watchlist-prezzi.md#raccolta-e-recupero)
 - [x] Verificare che tutti gli ordini attendano una chiusura successiva alla registrazione. La prova copre sabato, domenica, le richieste prima e dopo l'orario di chiusura, una chiusura anticipata e la ripresa al giorno 10 di un ordine del giorno 1. L'ordine resta in attesa con le chiusure precedenti e usa quella del 9 quando è disponibile. Sono passati 21 test con Compose. [Prezzo per un ordine](progettazione/contratti-watchlist-prezzi.md#prezzo-per-un-ordine)
