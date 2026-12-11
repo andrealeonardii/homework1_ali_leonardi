@@ -1,6 +1,6 @@
 # Homework 1 — Paper Trading (DSBD 2026/27)
 
-Applicazione a microservizi per provare acquisti e vendite con capitale virtuale e chiusure giornaliere di mercato. [Consegna ufficiale](docs/hw-01-dsbd2026.pdf) · [Relazione finale (PDF)](REPORT.pdf) · [Sorgente della relazione](REPORT.md) · [Wiki del progetto](docs/wiki/README.md) · [Decisioni](docs/decisioni.md)
+Applicazione a microservizi per provare acquisti e vendite con capitale virtuale e chiusure giornaliere di mercato. [Consegna ufficiale](docs/hw-01-dsbd2026.pdf) · [Relazione finale (PDF)](REPORT.pdf) · [Wiki del progetto](docs/wiki/README.md) · [Decisioni](docs/decisioni.md)
 
 [Diagramma di architettura (PNG)](docs/diagrammi/architettura.png) · [Schema modificabile in draw.io](docs/diagrammi/architettura.drawio)
 
